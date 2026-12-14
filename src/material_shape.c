@@ -108,8 +108,11 @@ ldraw(lua_State *L) {
 	struct render_target *rt = (struct render_target *)lua_touserdata(L, 5);
 	vs_params_t vs;
 	memcpy(vs.framesize, rt->framesize, sizeof(vs.framesize));
-	// one physical pixel expressed in the pixel space used by the vertices
-	vs.expand = rt->dpi_scale > 0.0f ? 1.0f / rt->dpi_scale : 1.0f;
+	// In an MSAA swapchain, collapse the fringe triangles and let the
+	// rasterizer determine coverage from the solid mesh.
+	int multisampled = rt->swapchain && rt->pass.swapchain.sample_count > 1;
+	float pixel = rt->dpi_scale > 0.0f ? 1.0f / rt->dpi_scale : 1.0f;
+	vs.expand = multisampled ? 0.0f : pixel;
 
 	sg_apply_pipeline(m->pip);
 	sg_apply_uniforms(UB_vs_params, &(sg_range){ &vs, sizeof(vs) });
