@@ -281,7 +281,7 @@ init_pipeline(lua_State *L, struct material_external *m, int material_index, int
 	}
 	lua_pop(L, 1);
 	int blend = optboolean_field(L, material_index, "blend", 1);
-	m->pip = util_make_pipeline(&desc, shader.shader_desc, label != NULL ? label : "external-material-pipeline", blend);
+	m->pip = util_make_pipeline(&desc, shader.shader_desc, label != NULL ? label : "external-material-pipeline", blend, 0);
 	m->premultiplied = m->pip;
 	if (blend) {
 		desc.colors[0].blend.src_factor_rgb = SG_BLENDFACTOR_ONE;

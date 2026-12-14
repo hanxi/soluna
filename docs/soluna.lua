@@ -157,6 +157,19 @@ end
 function soluna.load_sprites(filename)
 end
 
+---把几何数据注册进共享的 shape bank
+---Registers geometry data into the shared shape bank.
+---@param geos (string|table)[] 几何字符串，或带 .geometry 的表 / Geometry strings, or tables with .geometry
+---@return integer[] ids 1 基形状 id / 1 based shape ids
+function soluna.load_shapes(geos)
+end
+
+---原地更新形状顶点（顶点数必须与首次注册时相同）
+---Updates shape vertices in place (the vertex count must not change).
+---@param shapes {id:integer, geo:string}[] 要更新的形状 / Shapes to update
+function soluna.update_shapes(shapes)
+end
+
 ---预加载运行时生成的 RGBA sprite 图片
 ---Preloads runtime-generated RGBA sprite images.
 ---@param sprites soluna.PreloadSprite|soluna.PreloadSprite[] 单个 sprite 或列表 / One sprite or a list

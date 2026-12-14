@@ -12,7 +12,8 @@ typedef void (*util_submit_func)(lua_State *L, void *m_, struct draw_primitive *
 void util_submit_material(lua_State *L, int batch_n, void *mat, util_submit_func submit);
 
 typedef const sg_shader_desc* (*util_shader_desc_func)(sg_backend backend);
-sg_pipeline util_make_pipeline(sg_pipeline_desc *desc, util_shader_desc_func func, const char *what, int blend);
+sg_pipeline util_make_pipeline(sg_pipeline_desc *desc, util_shader_desc_func func, const char *what, int blend, int per_vertex);
 void util_transient_buffer_append(lua_State *L, struct transient_buffer *tb, sg_buffer buffer, const void *ptr, size_t sz, size_t from);
+void util_sr_matrix(uint32_t sr, float m[4]);
 
 #endif

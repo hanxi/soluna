@@ -1,5 +1,7 @@
 #include <lua.h>
 #include <lauxlib.h>
+#include <math.h>
+#include <stdio.h>
 
 #include "material_util.h"
 
@@ -41,7 +43,7 @@ util_submit_material(lua_State *L, int batch_n, void *mat, util_submit_func subm
 }
 
 sg_pipeline
-util_make_pipeline(sg_pipeline_desc *desc, util_shader_desc_func func, const char *what, int blend) {
+util_make_pipeline(sg_pipeline_desc *desc, util_shader_desc_func func, const char *what, int blend, int per_vertex) {
 	sg_shader shd = sg_make_shader(func(sg_query_backend()));
 	if (sg_query_shader_state(shd) != SG_RESOURCESTATE_VALID) {
 		fprintf(stderr, "Failed to create shader for %s!\n", what);
@@ -57,7 +59,10 @@ util_make_pipeline(sg_pipeline_desc *desc, util_shader_desc_func func, const cha
 		desc->primitive_type = SG_PRIMITIVETYPE_TRIANGLE_STRIP;
 	}
 	desc->label = what;
-	if (desc->layout.buffers[0].step_func == 0) {
+	// NOTE: SG_VERTEXSTEP_PER_VERTEX is 0, so an explicit per-vertex layout
+	// cannot be distinguished from the default one. Callers that draw a
+	// triangle list must pass per_vertex to keep the vertex step.
+	if (desc->layout.buffers[0].step_func == 0 && !per_vertex) {
 		desc->layout.buffers[0].step_func = SG_VERTEXSTEP_PER_INSTANCE;
 	}
 	if (blend) {
@@ -89,4 +94,33 @@ util_transient_buffer_append(lua_State *L, struct transient_buffer *tb, sg_buffe
 	desc->dst.buffer = buffer;
 	desc->dst.offset = from;
 	desc->size = sz;
+}
+
+void
+util_sr_matrix(uint32_t sr, float m[4]) {
+	uint32_t scale_fix = sr >> 12;
+	float scale = 1.0f;
+	if (scale_fix != 0) {
+		if (scale_fix >= 0xff000) {
+			scale = (float)(scale_fix & 0xfff) * (1.0f / 4096.0f);
+		} else {
+			scale = (float)scale_fix * (1.0f / 256.0f) + 1.0f;
+		}
+	}
+	uint32_t rot_fix = sr & 0xfff;
+	if (rot_fix == 0) {
+		m[0] = scale;
+		m[1] = 0.0f;
+		m[2] = 0.0f;
+		m[3] = scale;
+	} else {
+		const float pi = 3.1415927f;
+		float rot = (float)rot_fix * (pi / 2048.0f);
+		float cosr = cosf(rot) * scale;
+		float sinr = sinf(rot) * scale;
+		m[0] = cosr;
+		m[1] = -sinr;
+		m[2] = sinr;
+		m[3] = cosr;
+	}
 }

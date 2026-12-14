@@ -626,6 +626,9 @@ linit_desc(lua_State *L) {
 	desc_get_int(L, &d->height, 2, "height");
 	desc_get_boolean(L, &d->enable_clipboard, 2, "enable_clipboard");
 	desc_get_int(L, &d->clipboard_size, 2, "clipboard_size");
+	desc_get_boolean(L, &d->enable_dragndrop, 2, "enable_dragndrop");
+	desc_get_int(L, &d->max_dropped_files, 2, "max_dropped_files");
+	desc_get_int(L, &d->max_dropped_file_path_length, 2, "max_dropped_file_path_length");
 	desc_get_string(L, &d->window_title, 2, "window_title");
 
 	return 0;

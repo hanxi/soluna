@@ -26,6 +26,7 @@ local function create_materials(ctx)
 		local mctx = {
 			id = id,
 			bank_ptr = ctx.arg.bank_ptr,
+			shape_bank = ctx.arg.shape_bank,
 			views = ctx.views,
 			settings = ctx.settings,
 			font = ctx.font,
@@ -336,6 +337,16 @@ function S.load_sprites(name)
 	end
 	delay_update_image(imgmems)
 	return spr
+end
+
+function S.load_shapes(geos)
+	local loader = ltask.uniqueservice "loader"
+	return ltask.call(loader, "shapes", geos)
+end
+
+function S.update_shapes(list)
+	local loader = ltask.uniqueservice "loader"
+	ltask.call(loader, "update_shapes", list)
 end
 
 local function render_init(arg)

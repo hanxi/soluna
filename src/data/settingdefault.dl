@@ -1,4 +1,7 @@
 sprite_max : 0x40000
+shape_max : 4096
+shape_vertex_max : 65536
+shape_upload_size : 0x400000
 texture_size : 2048
 srbuffer_size : 0x10000
 batch_size : 65536
@@ -11,6 +14,11 @@ width : 1024
 height : 768
 high_dpi : false
 window_title : soluna
+enable_clipboard : true
+clipboard_size : 0x2000
+enable_dragndrop : false
+max_dropped_files : 1
+max_dropped_file_path_length : 0x800
 background : 0x4080c0
 tmpbuffer_size : 0x20000
 transient_buffer : 0x1000000

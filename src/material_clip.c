@@ -50,35 +50,6 @@ intersect_scissor(struct render_clip a, struct render_clip b) {
 }
 
 static void
-sr_matrix(uint32_t sr, float m[4]) {
-	uint32_t scale_fix = sr >> 12;
-	float scale = 1.0f;
-	if (scale_fix != 0) {
-		if (scale_fix >= 0xff000) {
-			scale = (float)(scale_fix & 0xfff) * (1.0f / 4096.0f);
-		} else {
-			scale = (float)scale_fix * (1.0f / 256.0f) + 1.0f;
-		}
-	}
-	uint32_t rot_fix = sr & 0xfff;
-	if (rot_fix == 0) {
-		m[0] = scale;
-		m[1] = 0.0f;
-		m[2] = 0.0f;
-		m[3] = scale;
-	} else {
-		const float pi = 3.1415927f;
-		float rot = (float)rot_fix * (pi / 2048.0f);
-		float cosr = cosf(rot) * scale;
-		float sinr = sinf(rot) * scale;
-		m[0] = cosr;
-		m[1] = -sinr;
-		m[2] = sinr;
-		m[3] = cosr;
-	}
-}
-
-static void
 point_bounds(float base_x, float base_y, const float m[4], float x, float y, float *min_x, float *min_y, float *max_x, float *max_y) {
 	float tx = base_x + x * m[0] + y * m[1];
 	float ty = base_y + x * m[2] + y * m[3];
@@ -97,7 +68,7 @@ primitive_scissor(struct draw_primitive *pos, struct scissor_payload *payload) {
 	float base_x = (float)pos->x / PIXEL_SCALE;
 	float base_y = (float)pos->y / PIXEL_SCALE;
 	float m[4];
-	sr_matrix(pos->sr, m);
+	util_sr_matrix(pos->sr, m);
 	float min_x = base_x;
 	float min_y = base_y;
 	float max_x = base_x;

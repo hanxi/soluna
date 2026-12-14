@@ -78,10 +78,14 @@ local function init(arg)
 	
 	local loader = ltask.uniqueservice "loader"
 	
-	arg.app.bank_ptr = ltask.call(loader, "init", {
+	local bank_ptr, shape_bank_ptr = ltask.call(loader, "init", {
 		max_sprite = setting.sprite_max,
 		texture_size = setting.texture_size,
+		max_shape = setting.shape_max,
+		max_vertex = setting.shape_vertex_max,
 	})
+	arg.app.bank_ptr = bank_ptr
+	arg.app.shape_bank = shape_bank_ptr
 	
 	local entry = setting.entry
 	local source = entry and file.load(entry)
@@ -117,7 +121,7 @@ local function init(arg)
 		local messages = { 
 			"mouse_move", "mouse_button", "mouse_scroll", "mouse", 
 			"touch_begin", "touch_end", "touch_moved", "touch_cancelled",
-			"window_resize", "clipboard_pasted", "char", "key",
+			"window_resize", "clipboard_pasted", "files_dropped", "char", "key",
 		}
 		local avail = {}
 		for _, v in ipairs(messages) do

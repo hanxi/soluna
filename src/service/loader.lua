@@ -1,10 +1,12 @@
 local image = require "soluna.image"
 local spritemgr = require "soluna.spritemgr"
+local shapebank = require "soluna.shapebank"
 local spritebundle = require "soluna.spritebundle"
 
 global setmetatable, ipairs, pairs, assert, type
 
 local sprite_bank
+local shape_bank
 local packed_n = 0
 
 -- texture ids of render targets count down from INVALID_TEXTUREID
@@ -17,7 +19,8 @@ local S = {}
 
 function S.init(config)
 	sprite_bank = spritemgr.newbank(config.max_sprite, config.texture_size)
-	return sprite_bank:ptr()
+	shape_bank = shapebank.new(config.max_shape, config.max_vertex)
+	return sprite_bank:ptr(), shape_bank:ptr()
 end
 
 local bundle = {}
@@ -68,6 +71,25 @@ function S.loadbundle(filename)
 		return load_from_table(filename)
 	else
 		return load_from_file(filename)
+	end
+end
+
+function S.shapes(geos)
+	local ids = {}
+	for i = 1, #geos do
+		local geo = geos[i]
+		if type(geo) == "table" then
+			geo = geo.geometry
+		end
+		ids[i] = shape_bank:add(geo)
+	end
+	return ids
+end
+
+function S.update_shapes(list)
+	for i = 1, #list do
+		local item = list[i]
+		shape_bank:update(item.id, item.geo)
 	end
 end
 

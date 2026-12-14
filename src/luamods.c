@@ -11,6 +11,7 @@ int luaopen_applog(lua_State *L);
 int luaopen_image(lua_State *L);
 int luaopen_render(lua_State *L);
 int luaopen_spritemgr(lua_State *L);
+int luaopen_shapebank(lua_State *L);
 int luaopen_datalist(lua_State *L);
 int luaopen_soluna_file(lua_State *L);
 int luaopen_font_truetype(lua_State *L);
@@ -22,6 +23,7 @@ int luaopen_material_text(lua_State *L);
 int luaopen_material_quad(lua_State *L);
 int luaopen_material_mask(lua_State *L);
 int luaopen_material_clip(lua_State *L);
+int luaopen_material_shape(lua_State *L);
 int luaopen_material_blit(lua_State *L);
 int luaopen_material_external(lua_State *L);
 int luaopen_soluna_app(lua_State *L);
@@ -49,12 +51,14 @@ void soluna_embed(lua_State* L) {
 		{ "soluna.image", luaopen_image },
 		{ "soluna.render", luaopen_render },
 		{ "soluna.spritemgr", luaopen_spritemgr },
+		{ "soluna.shapebank", luaopen_shapebank },
 		{ "soluna.drawmgr", luaopen_drawmgr },
 		{ "soluna.material.default", luaopen_material_default },
 		{ "soluna.material.text", luaopen_material_text },
 		{ "soluna.material.quad", luaopen_material_quad },
 		{ "soluna.material.mask", luaopen_material_mask },
 		{ "soluna.material.clip", luaopen_material_clip },
+		{ "soluna.material.shape", luaopen_material_shape },
 		{ "soluna.material.blit", luaopen_material_blit },
 		{ "soluna.material.ext", luaopen_material_external },
 		{ "soluna.datalist", luaopen_datalist },

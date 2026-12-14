@@ -80,6 +80,16 @@ function soluna.load_sprites(filename)
 	return sprites
 end
 
+function soluna.load_shapes(geos)
+	local render = ltask.uniqueservice "render"
+	return ltask.call(render, "load_shapes", geos)
+end
+
+function soluna.update_shapes(list)
+	local render = ltask.uniqueservice "render"
+	ltask.call(render, "update_shapes", list)
+end
+
 function soluna.target(w, h, color, opaque)
 	local render = ltask.uniqueservice "render"
 	return ltask.call(render, "target", w, h, color, opaque)

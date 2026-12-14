@@ -132,11 +132,11 @@ init_pipeline(struct material_default *p) {
 			[ATTR_texquad_v].format = SG_VERTEXFORMAT_UINT,
         },
 	};
-	p->pip = util_make_pipeline(&desc, texquad_shader_desc, "default-pipeline", 1);
+	p->pip = util_make_pipeline(&desc, texquad_shader_desc, "default-pipeline", 1, 0);
 	desc.colors[0].blend.src_factor_rgb = SG_BLENDFACTOR_ONE;
 	p->premultiplied = sg_make_pipeline(&desc);
 	desc.colors[0].blend.enabled = false;
-	p->noalpha = util_make_pipeline(&desc, texquad_shader_desc, "default-pipeline-noalpha", 0);
+	p->noalpha = util_make_pipeline(&desc, texquad_shader_desc, "default-pipeline-noalpha", 0, 0);
 }
 
 static int
