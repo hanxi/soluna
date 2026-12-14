@@ -66,6 +66,13 @@ luamake -compiler emcc
 luamake -compiler emcc sample
 ```
 
+For an extension loaded by the application at runtime, pass its Wasm file to
+`luamake -compiler emcc -wasm-side-module path/to/extension.wasm soluna`.
+Soluna retains the extension's imported symbols, and the application loads the file at runtime.
+
+应用在运行时加载扩展时，可用 `-wasm-side-module` 传入扩展的 Wasm 路径。
+构建时会保留扩展所需的导入符号，扩展仍由应用在运行时加载。
+
 Then install dependencies and start the local dev server:
 
 然后安装依赖并启动本地开发服务器：
