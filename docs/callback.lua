@@ -30,6 +30,12 @@ end
 function callback.clipboard_pasted(text)
 end
 
+---文件拖放事件（需在设置里打开 `enable_dragndrop`）
+---File drop event (requires `enable_dragndrop` in the settings).
+---@param path string 第一个文件的桌面路径，Web 上只有文件名 / First dropped file's desktop path, or filename on Web
+function callback.files_dropped(path)
+end
+
 ---鼠标按钮事件
 ---Mouse button event.
 ---@param button integer 0 左键，1 右键，2 中键 / 0 left, 1 right, 2 middle

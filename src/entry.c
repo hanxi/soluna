@@ -159,6 +159,11 @@ soluna_emit_char(uint32_t codepoint, uint32_t modifiers, bool repeat) {
 	app_event(&ev);
 }
 
+static inline bool
+message_has_text(const char *type) {
+	return type == SOLUNA_EVENT_CLIPBOARD_PASTED || type == SOLUNA_EVENT_FILES_DROPPED;
+}
+
 static int
 lmessage_send(lua_State *L) {
 	luaL_checktype(L, 1, LUA_TLIGHTUSERDATA);
@@ -173,7 +178,8 @@ lmessage_send(lua_State *L) {
 		what = (const char *)lua_touserdata(L, 3);
 	}
 	struct soluna_message * msg = NULL;
-	if (what == SOLUNA_EVENT_CLIPBOARD_PASTED && lua_type(L, 4) == LUA_TSTRING && lua_isnoneornil(L, 5)) {
+	if (message_has_text(what)) {
+		luaL_checktype(L, 4, LUA_TSTRING);
 		size_t len = 0;
 		const char *str = lua_tolstring(L, 4, &len);
 		msg = message_create_string(what, str, len);
@@ -198,7 +204,7 @@ lmessage_unpack(lua_State *L) {
 	luaL_checktype(L, 1, LUA_TLIGHTUSERDATA);
 	struct soluna_message *m = (struct soluna_message *)lua_touserdata(L,1);
 	lua_pushstring(L, m->type);
-	if (m->type == SOLUNA_EVENT_CLIPBOARD_PASTED) {
+	if (message_has_text(m->type)) {
 		struct soluna_string_message *sm = (struct soluna_string_message *)m;
 		lua_pushlstring(L, sm->data, sm->size);
 		lua_pushnil(L);
@@ -626,6 +632,9 @@ linit_desc(lua_State *L) {
 	desc_get_int(L, &d->height, 2, "height");
 	desc_get_boolean(L, &d->enable_clipboard, 2, "enable_clipboard");
 	desc_get_int(L, &d->clipboard_size, 2, "clipboard_size");
+	desc_get_boolean(L, &d->enable_dragndrop, 2, "enable_dragndrop");
+	desc_get_int(L, &d->max_dropped_files, 2, "max_dropped_files");
+	desc_get_int(L, &d->max_dropped_file_path_length, 2, "max_dropped_file_path_length");
 	desc_get_string(L, &d->window_title, 2, "window_title");
 
 	return 0;

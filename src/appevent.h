@@ -15,6 +15,7 @@ static const char SOLUNA_EVENT_WINDOW[] = "window";
 static const char SOLUNA_EVENT_CHAR[] = "char";
 static const char SOLUNA_EVENT_KEY[] = "key";
 static const char SOLUNA_EVENT_CLIPBOARD_PASTED[] = "clipboard_pasted";
+static const char SOLUNA_EVENT_FILES_DROPPED[] = "files_dropped";
 static const char SOLUNA_EVENT_MESSAGE[] = "message";
 
 struct event_message {
@@ -162,6 +163,15 @@ app_event_unpack(struct event_message *em, const sapp_event* ev) {
 	case SAPP_EVENTTYPE_CLIPBOARD_PASTED:
 		em->typestr = SOLUNA_EVENT_CLIPBOARD_PASTED;
 		em->str = sapp_get_clipboard_string();
+		if (em->str == NULL) {
+			em->str = "";
+		}
+		break;
+	case SAPP_EVENTTYPE_FILES_DROPPED:
+		// only the first dropped file is reported, the path stays valid
+		// until the next drop operation
+		em->typestr = SOLUNA_EVENT_FILES_DROPPED;
+		em->str = sapp_get_num_dropped_files() > 0 ? sapp_get_dropped_file_path(0) : "";
 		if (em->str == NULL) {
 			em->str = "";
 		}

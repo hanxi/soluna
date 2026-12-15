@@ -13,6 +13,9 @@ width : 1024
 height : 768
 high_dpi : false
 window_title : soluna
+enable_dragndrop : false
+max_dropped_files : 1
+max_dropped_file_path_length : 0x800
 background : 0x4080c0
 tmpbuffer_size : 0x20000
 transient_buffer : 0x1000000
