@@ -134,6 +134,18 @@ end
 lm:import "clibs/soluna/make.lua"
 lm:import "clibs/sample/make.lua"
 
+local wasm_side_module = lm.platform == "emcc" and lm["wasm-side-module"] or false
+if wasm_side_module then
+	local module_path = fs.absolute(fs.path(wasm_side_module))
+	assert(fs.is_regular_file(module_path), "Wasm side module not found: " .. wasm_side_module)
+	wasm_side_module = module_path:string()
+	lm:phony "wasm_side_module" {
+		rootdir = module_path:parent_path():string(),
+		inputs = { module_path:filename():string() },
+	}
+	deps[#deps + 1] = "wasm_side_module"
+end
+
 lm:exe "soluna" {
 	deps = deps,
 	emcc = {
@@ -148,6 +160,9 @@ lm:exe "soluna" {
 			[=[-s "PTHREAD_POOL_SIZE=Math.max(2,navigator.hardwareConcurrency)"]=],
 			"-s PTHREAD_POOL_SIZE_STRICT=2",
 			"-s MAIN_MODULE=2",
+			-- Keep the side module's imports and let the application load it at runtime.
+			wasm_side_module and "-s AUTOLOAD_DYLIBS=0",
+			wasm_side_module and string.format("%q", wasm_side_module),
 			"-Wl,-u,emscripten_builtin_memalign",
 			"-Wl,--export=emscripten_builtin_memalign",
 		},
