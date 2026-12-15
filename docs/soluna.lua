@@ -185,6 +185,14 @@ end
 function soluna.target(w, h, color, opaque)
 end
 
+---Queues a resize for the next frame. The pass and sprite keep their ids.
+---Resizing discards the previous contents.
+---@param pass integer Render pass returned by `soluna.target`
+---@param w integer
+---@param h integer
+function soluna.resize_target(pass, w, h)
+end
+
 ---加载音频定义 bundle
 ---Loads an audio definition bundle.
 ---@param filename string `sounds.dl` 文件路径 / `sounds.dl` path

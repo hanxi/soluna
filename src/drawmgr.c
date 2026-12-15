@@ -234,6 +234,29 @@ ldrawmgr_newpass(lua_State *L) {
 }
 
 static int
+ldrawmgr_target_size_limit(lua_State *L) {
+	int limit = sg_query_limits().max_image_size_2d;
+	lua_pushinteger(L, limit < UINT16_MAX ? limit : UINT16_MAX - 1);
+	return 1;
+}
+
+static int
+ldrawmgr_resize_target_sprite(lua_State *L) {
+	struct drawmgr *d = luaL_checkudata(L, 1, "SOLUNA_DRAWMGR");
+	lua_Integer id = luaL_checkinteger(L, 2);
+	lua_Integer w = luaL_checkinteger(L, 3);
+	lua_Integer h = luaL_checkinteger(L, 4);
+	if (id <= 0 || id > d->bank->n || !(d->bank->rect[id - 1].flags & SPRITE_FLAG_RT))
+		return luaL_argerror(L, 2, "expected a render target sprite");
+	if (w <= 0 || h <= 0 || w >= UINT16_MAX || h >= UINT16_MAX)
+		return luaL_error(L, "Invalid render target size (%I, %I)", w, h);
+	struct sprite_rect *rect = &d->bank->rect[id - 1];
+	rect->u = (uint32_t)w;
+	rect->v = (uint32_t)h;
+	return 0;
+}
+
+static int
 find_swapchain(lua_State *L, struct drawmgr * d) {
 	struct draw_pass *pass = &d->data[0].pass;
 	if (pass->pass_tag != PASS_TAG) {
@@ -396,6 +419,8 @@ ldrawmgr_new(lua_State *L) {
 			{ "append", ldrawmgr_append },
 			{ "nextpass", ldrawmgr_nextpass },
 			{ "newpass", ldrawmgr_newpass },
+			{ "target_size_limit", ldrawmgr_target_size_limit },
+			{ "resize_target_sprite", ldrawmgr_resize_target_sprite },
 			{ "beginpass", ldrawmgr_passbegin },
 			{ "endpass", ldrawmgr_passend },
 			{ "sortswapchain", ldrawmgr_sortswapchain },

@@ -122,7 +122,7 @@ lview_tostring(lua_State *L) {
 
 static int
 lview_release(lua_State *L) {
-	struct view *v = (struct view *)lua_touserdata(L, 1);
+	struct view *v = luaL_checkudata(L, 1, "SOKOL_VIEW");
 	if (v->type != VIEW_TYPE_INVALID) {
 		v->type = VIEW_TYPE_INVALID;
 		sg_destroy_view(v->view);
@@ -201,6 +201,7 @@ lview_new(lua_State *L) {
 			{ "__index", NULL },
 			{ "__tostring", lview_tostring },
 			{ "__gc", lview_release },
+			{ "release", lview_release },
 			{ "__call", lview_getptr },
 			{ NULL, NULL },
 		};

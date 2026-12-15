@@ -34,15 +34,21 @@ local args = ...
 local batch = args.batch
 
 local callback = {}
+local reduction = 3
 
 local function shrink()
 	batch:pass(small_pass)
-	batch:layer(1 / 3, 0, 0)
+	batch:layer(1 / reduction, 0, 0)
 		batch:add(scene)
 	batch:layer()
 end
 
 function callback.frame(count)
+	local next_reduction = count // 120 % 2 == 0 and 3 or 4
+	if reduction ~= next_reduction then
+		reduction = next_reduction
+		soluna.resize_target(small_pass, 480 // reduction, 360 // reduction)
+	end
 	local rad = count * math.pi / 180
 	-- each target is entered twice in a frame; the second time keeps what the first drew
 	batch:pass(scene_pass)
@@ -59,8 +65,8 @@ function callback.frame(count)
 	local y = (args.height - 360) // 2
 	-- left : draw the target as a sprite
 	batch:add(scene, 16, y)
-	-- right : shrink the target to a third, then draw it three times larger
-	batch:layer(3, 528, y)
+	-- right : display the downsampled target at the original size
+	batch:layer(reduction, 528, y)
 		batch:add(small)
 	batch:layer()
 end

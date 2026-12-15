@@ -90,6 +90,11 @@ function soluna.target(w, h, color, opaque)
 	return ltask.call(render, "target", w, h, color, opaque)
 end
 
+function soluna.resize_target(pass, w, h)
+	local render = ltask.uniqueservice "render"
+	ltask.call(render, "resize_target", pass, w, h)
+end
+
 local audio_service
 
 local voice_index = {}

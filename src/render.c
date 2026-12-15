@@ -314,6 +314,17 @@ limage_ref(lua_State *L) {
 }
 
 static int
+limage_release(lua_State *L) {
+	struct image *p = luaL_checkudata(L, 1, "SOKOL_IMAGE");
+	if (p->img.id != 0) {
+		sg_destroy_image(p->img);
+		p->img.id = 0;
+		p->usage.copy_dst = false;
+	}
+	return 0;
+}
+
+static int
 limage(lua_State *L) {
 	luaL_checktype(L, 1, LUA_TTABLE);
 	sg_image_desc img = { .usage.copy_dst = true };
@@ -360,6 +371,7 @@ limage(lua_State *L) {
 			{ "__index", NULL },
 			{ "__call", limage_ref },
 			{ "update", limage_update },
+			{ "release", limage_release },
 			{ NULL, NULL },
 		};
 		luaL_setfuncs(L, l, 0);
@@ -370,6 +382,10 @@ limage(lua_State *L) {
 	lua_setmetatable(L, -2);
 	p->usage = img.usage;
 	p->img = sg_make_image(&img);
+	if (sg_query_image_state(p->img) != SG_RESOURCESTATE_VALID) {
+		sg_destroy_image(p->img);
+		return luaL_error(L, "Failed to create image (%d, %d)", img.width, img.height);
+	}
 	p->pixel_size = pixel_size;
 	p->width = img.width;
 	p->height = img.height;

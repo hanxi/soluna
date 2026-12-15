@@ -4,6 +4,7 @@ local image = require "soluna.image"
 local embedsource = require "soluna.embedsource"
 local drawmgr = require "soluna.drawmgr"
 local file = require "soluna.file"
+local math = math
 
 global require, assert, pairs, pcall, ipairs, print, load, type, tostring, print_r, table, setmetatable
 
@@ -149,7 +150,7 @@ function S.app(settings)
 end
 
 local update_image
-local new_targets = {}
+local pending_targets = {}
 local update_image_meta = {}
 
 function update_image_meta:__call()
@@ -187,6 +188,40 @@ local function delay_update_image(imgmem)
 	end
 end
 
+local function realize_target(id, target)
+	local w, h = target.width, target.height
+	if target.image_width == w and target.image_height == h then
+		return
+	end
+	local img = render.image { width = w, height = h, color_attachment = true, label = "soluna-render-target" }
+	local texture = render.view { texture = img }
+	local attachment = render.view { color_attachment = img }
+	local texid = target.texid + 1
+	local view = render.texture_view {
+		width = w,
+		height = h,
+		view = texture,
+	}
+	local pass = STATE.drawmgr:newpass {
+		color0 = target.color or "clear",
+		attachment = { color0 = attachment },
+		width = w,
+		height = h,
+	}
+	STATE.drawmgr:resize_target_sprite(target.sprite, w, h)
+	local old_image = STATE.textures[texid]
+	STATE.textures[texid] = img
+	STATE.views[texid] = view
+	STATE.pass[id] = pass
+	if old_image then
+		target.texture:release()
+		target.attachment:release()
+		old_image:release()
+	end
+	target.texture, target.attachment = texture, attachment
+	target.image_width, target.image_height = w, h
+end
+
 local function frame(count)
 	STATE.transient_buffer:reset()
 
@@ -195,11 +230,9 @@ local function frame(count)
 	-- todo: do not wait all batch commits
 	local batch_n = #batch
 	if update_image then update_image() end
-	if new_targets[1] then
-		for _, f in ipairs(new_targets) do
-			f()
-		end
-		new_targets = {}
+	for id, target in pairs(pending_targets) do
+		realize_target(id, target)
+		pending_targets[id] = nil
 	end
 	local mgr = STATE.drawmgr
 	mgr:reset()
@@ -290,31 +323,32 @@ function S.quit()
 	font.shutdown()
 end
 
-local function new_target(id, texid, w, h, color)
-	local img = render.image { width = w, height = h, color_attachment = true }
-	STATE.textures[texid + 1] = img
-	STATE.views[texid + 1] = render.texture_view {
-		width = w,
-		height = h,
-		view = render.view { texture = img },
-	}
-	STATE.pass[id] = STATE.drawmgr:newpass {
-		color0 = color or "clear",
-		attachment = { color0 = render.view { color_attachment = img } },
-		width = w,
-		height = h,
-	}
+local function target_size(w, h)
+	w, h = math.tointeger(w), math.tointeger(h)
+	local limit = STATE.target_size_limit
+	assert(w and h and w > 0 and h > 0 and w <= limit and h <= limit, "Invalid render target size")
+	return w, h
 end
 
 function S.target(w, h, color, opaque)
+	w, h = target_size(w, h)
 	local loader = ltask.uniqueservice "loader"
 	local sprite, texid = ltask.call(loader, "target", w, h, opaque)
 	STATE.pass_n = STATE.pass_n + 1
 	local id = STATE.pass_n
-	new_targets[#new_targets + 1] = function()
-		new_target(id, texid, w, h, color)
-	end
+	local target = { sprite = sprite, texid = texid, width = w, height = h, color = color }
+	STATE.targets[id] = target
+	pending_targets[id] = target
 	return id, sprite
+end
+
+function S.resize_target(id, w, h)
+	local target = assert(STATE.targets[id], "Invalid render target id")
+	w, h = target_size(w, h)
+	if target.width ~= w or target.height ~= h then
+		target.width, target.height = w, h
+		pending_targets[id] = target
+	end
 end
 
 function S.load_sprites(name)
@@ -375,6 +409,8 @@ local function render_init(arg)
 		pass_n = 1,
 		default_sampler = render.sampler(sprite_sampler),
 		textures = {},
+		targets = {},
+		target_size_limit = mgr:target_size_limit(),
 		font_texture = font_texture,
 		views = views,
 		drawmgr = mgr,
