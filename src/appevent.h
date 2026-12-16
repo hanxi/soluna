@@ -103,8 +103,13 @@ window_message(struct event_message *em, const sapp_event *ev) {
 	switch (ev->type) {
 	case SAPP_EVENTTYPE_RESIZED:
 		em->typestr = SOLUNA_EVENT_WINDOW_RESIZE;
+#if defined(__ANDROID__)
+		// Android reports the native window size in physical pixels.
+		get_xy(em, ev->framebuffer_width, ev->framebuffer_height);
+#else
 		em->p1 = ev->window_width;
 		em->p2 = ev->window_height;
+#endif
 		break;
 	default:
 		em->typestr = SOLUNA_EVENT_WINDOW;

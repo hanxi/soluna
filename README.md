@@ -32,6 +32,40 @@ Soluna can be built with `make` on Windows and with `luamake` on all supported p
 
 Soluna 可在 Windows 上通过 `make` 构建，也可在所有支持平台上通过 `luamake` 构建。[`.github/actions/soluna`](./.github/actions/soluna) 展示了 CI 使用的完整构建流程。
 
+### Android sample / Android 示例
+
+On Linux x86-64, set `ANDROID_HOME` and install GCC, G++, Ninja, JDK 17, `flock`, and `zip`.
+在 Linux x86-64 上设置 `ANDROID_HOME`，安装 GCC、G++、Ninja、JDK 17、`flock` 和 `zip`。
+
+```sh
+git submodule update --init --recursive
+sdkmanager --install 'ndk;28.2.13676358' 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools'
+bin/luamake-bin/bin/linux/luamake apk
+"$ANDROID_HOME/platform-tools/adb" install -r build/android/release/soluna-android.apk
+```
+
+[Drag the rotating square](test/android/sample/package/main.lua) on Android 10+ with OpenGL ES 3.1 (`arm64-v8a` or `x86_64`).
+The sample reads its Lua files directly from the APK. It uses a NativeActivity subclass and a local debug key.
+在 Android 10+、OpenGL ES 3.1 的 `arm64-v8a` 或 `x86_64` 设备上，[用手指拖动旋转的方块](test/android/sample/package/main.lua)。
+示例使用 NativeActivity 子类和本地调试签名，直接从 APK 读取 Lua 文件。
+
+Use `-apkdir "path/to/output"` to choose where to save the APK. Intermediate files stay in the build directory.
+使用 `-apkdir "path/to/output"` 指定 APK 的输出目录。中间文件仍保存在构建目录中。
+
+Copy [test/android/sample](test/android/sample) to start a game and run `luamake -android_project /path/to/project apk`.
+Change the package name in `AndroidManifest.xml`. Keep `org.soluna.SolunaActivity` and `android:extractNativeLibs="true"`.
+Put Android resources in `res/` and game files, including `main.game`, in `package/`. Leave `package/res/` unused.
+Build each extension for both `arm64-v8a` and `x86_64` and place it in `package/lib/<abi>/lib<name>.so`.
+Set `ANDROID_DEBUG_KEYSTORE` to reuse a debug key or pass `-android_unsigned 1` to sign separately.
+
+复制 [test/android/sample](test/android/sample) 作为游戏项目，用 `luamake -android_project /path/to/project apk` 打包。
+修改 `AndroidManifest.xml` 中的包名，保留 `org.soluna.SolunaActivity` 和 `android:extractNativeLibs="true"`。
+Android 资源放在 `res/`，`main.game` 和游戏文件放在 `package/`，请勿使用 `package/res/`。
+每个原生扩展都要为 `arm64-v8a` 和 `x86_64` 分别编译，放入 `package/lib/<abi>/lib<name>.so`。
+设置 `ANDROID_DEBUG_KEYSTORE` 复用调试密钥，或加 `-android_unsigned 1` 自行签名。
+
+[Launcher SVG / 启动器图标](test/android/sample/launcher_icon.svg) · [yuchanns, discussion #61](https://github.com/cloudwu/soluna/discussions/61)
+
 ### GitHub Actions Integration / GitHub Actions 集成
 
 ```yaml
