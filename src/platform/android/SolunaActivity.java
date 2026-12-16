@@ -11,12 +11,14 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
+import android.hardware.input.InputManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.InputType;
 import android.util.Log;
 import android.util.TypedValue;
+import android.view.InputDevice;
 import android.view.KeyCharacterMap;
 import android.view.PointerIcon;
 import android.view.View;
@@ -33,6 +35,7 @@ public final class SolunaActivity extends NativeActivity {
 		System.loadLibrary("soluna_android");
 	}
 
+	private static native void gamepadConnection(int deviceId, boolean connected);
 	private static native boolean queueText(byte[] text);
 	private static native boolean editKey(boolean forward);
 	private static native boolean receiveClipboard(byte[] text);
@@ -41,12 +44,37 @@ public final class SolunaActivity extends NativeActivity {
 	private Bitmap taskIcon;
 	// Hardware key translation is called from the native app thread.
 	private int deadKey;
+	private InputManager inputManager;
+	private final InputManager.InputDeviceListener gamepads = new InputManager.InputDeviceListener() {
+		@Override public void onInputDeviceAdded(int id) { updateGamepad(id); }
+		@Override public void onInputDeviceChanged(int id) { updateGamepad(id); }
+		@Override public void onInputDeviceRemoved(int id) { gamepadConnection(id, false); }
+	};
+
+	private void updateGamepad(int id) {
+		InputDevice device = inputManager.getInputDevice(id);
+		gamepadConnection(id, device != null && !device.isVirtual() &&
+			(device.supportsSource(InputDevice.SOURCE_GAMEPAD) || device.supportsSource(InputDevice.SOURCE_JOYSTICK)));
+	}
 
 	@Override protected void onCreate(Bundle savedInstanceState) {
 		super.onCreate(savedInstanceState);
 		editor = new Editor();
 		editor.setVisibility(View.GONE);
 		addContentView(editor, new FrameLayout.LayoutParams(1, 1));
+		inputManager = getSystemService(InputManager.class);
+		inputManager.registerInputDeviceListener(gamepads, null);
+		for (int id : inputManager.getInputDeviceIds()) {
+			updateGamepad(id);
+		}
+	}
+
+	@Override protected void onDestroy() {
+		inputManager.unregisterInputDeviceListener(gamepads);
+		for (int id : inputManager.getInputDeviceIds()) {
+			gamepadConnection(id, false);
+		}
+		super.onDestroy();
 	}
 
 	public void openUrl(byte[] url) {

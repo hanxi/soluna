@@ -564,6 +564,9 @@ mouse_input(const AInputEvent *native, void (*emit)(const sapp_event *)) {
 
 bool
 soluna_android_input(const void *event, void (*emit)(const sapp_event *)) {
+	if (soluna_android_gamepad_event(event)) {
+		return true;
+	}
 	if (AInputEvent_getType(event) == AINPUT_EVENT_TYPE_KEY) {
 		return key_input(event, emit);
 	}

@@ -979,7 +979,9 @@ app_cleanup() {
 static void
 app_event(const sapp_event* ev) {
 #if defined(__ANDROID__)
-	if (ev->type == SAPP_EVENTTYPE_ANDROID_BACK) {
+	if (ev->type == SAPP_EVENTTYPE_SUSPENDED) {
+		soluna_android_gamepad_reset();
+	} else if (ev->type == SAPP_EVENTTYPE_ANDROID_BACK) {
 		sapp_consume_event();
 		sapp_event key = *ev;
 		key.key_code = SAPP_KEYCODE_ESCAPE;

@@ -1,11 +1,16 @@
 local ltask = require "ltask"
 local device = require "soluna.gamepad.device"
+local app = require "soluna.app"
 
 global pairs
 
 local S = {}
 
 local listener = {}
+
+if app.platform == "android" then
+	device.init()
+end
 
 function S.register(addr, msg)
 	listener[addr] = msg
