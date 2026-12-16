@@ -22,9 +22,9 @@ Soluna 是一个 Lua 2D 游戏框架。它基于 [sokol](https://github.com/floo
 
 ## Precompiled Binaries / 预编译二进制文件
 
-Precompiled binaries for Windows, Linux, macOS, and WebAssembly are available from [Nightly Releases](/../../releases/tag/nightly).
+Precompiled binaries for Windows, Linux, macOS, Android, and WebAssembly are available from [Nightly Releases](/../../releases/tag/nightly).
 
-Windows、Linux、macOS 和 WebAssembly 的预编译二进制文件可从 [Nightly Releases](/../../releases/tag/nightly) 下载。
+Windows、Linux、macOS、Android 和 WebAssembly 的预编译产物可从 [Nightly Releases](/../../releases/tag/nightly) 下载。
 
 ## Building from Source / 从源码构建
 
@@ -71,6 +71,9 @@ The [Android sample](test/android/android_demo.lua) tests solid sprites, URL ope
 
 Set `ANDROID_DEBUG_KEYSTORE` to reuse a debug key. Nightly upgrades require uninstalling the previous APK, which clears app data.
 设置 `ANDROID_DEBUG_KEYSTORE` 可复用调试密钥。更新 Nightly 前需卸载旧版，卸载会清除应用数据。
+
+On Ubuntu CI, set `target: android` and read `SOLUNA_PATH` for the APK.
+在 Ubuntu CI 中设置 `target: android`，从 `SOLUNA_PATH` 获取 APK。
 
 To package a game, run `luamake -android_project /path/to/project apk`. The directory contains
 `AndroidManifest.xml`, `res/`, and `package/`. Put `main.game`, game files, and any native

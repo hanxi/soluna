@@ -11,12 +11,17 @@ inputs:
     required: false
     default: 'false'
 
+  target:
+    description: 'Build target. Use android to produce an APK on a Linux x64 runner.'
+    required: false
+    default: 'auto'
+
 outputs:
   SOLUNA_BINARY:
-    description: 'The name of the built Soluna binary.'
+    description: 'The name of the built Soluna binary or APK.'
     value: ${{ steps.set-output.outputs.SOLUNA_BINARY }}
   SOLUNA_PATH:
-    description: 'The path to the built Soluna binary.'
+    description: 'The path to the built Soluna binary or APK.'
     value: ${{ steps.set-output.outputs.SOLUNA_PATH }}
   SOLUNA_WASM_PATH:
     description: 'The path to the built Soluna WebAssembly binary.'
@@ -38,6 +43,7 @@ runs:
         echo "commit=$(git rev-parse HEAD)" >> $GITHUB_OUTPUT
       shell: bash
     - name: Cache soluna build
+      if: inputs.target == 'auto'
       uses: actions/cache@v6
       id: cache
       with:
@@ -93,7 +99,7 @@ runs:
         echo "path=$luamake_path" >> "$GITHUB_OUTPUT"
     - name: Install Dependencies (Linux)
       shell: bash
-      if: runner.os == 'Linux' && steps.cache.outputs.cache-hit != 'true'
+      if: inputs.target == 'auto' && runner.os == 'Linux' && steps.cache.outputs.cache-hit != 'true'
       run: |
         sudo apt-get update
         sudo apt-get install -y build-essential \
@@ -101,7 +107,7 @@ runs:
           libxrandr-dev libxi-dev libxxf86vm-dev libxcursor-dev \
           libasound2-dev libfontconfig1-dev
     - name: Build (Windows)
-      if: runner.os == 'Windows' && steps.cache.outputs.cache-hit != 'true'
+      if: inputs.target == 'auto' && runner.os == 'Windows' && steps.cache.outputs.cache-hit != 'true'
       shell: powershell
       working-directory: ${{ inputs.soluna_path }}
       run: |
@@ -112,7 +118,7 @@ runs:
         }
         & "${{ steps.luamake.outputs.path }}" -mode $env:LUAMAKE_BUILD_TYPE soluna
     - name: Build (Unix)
-      if: runner.os != 'Windows' && steps.cache.outputs.cache-hit != 'true'
+      if: inputs.target == 'auto' && runner.os != 'Windows' && steps.cache.outputs.cache-hit != 'true'
       shell: bash
       working-directory: ${{ inputs.soluna_path }}
       run: |
@@ -123,12 +129,12 @@ runs:
         fi
         "${{ steps.luamake.outputs.path }}" -mode $LUAMAKE_BUILD_TYPE soluna
     - uses: emscripten-core/setup-emsdk@v16
-      if: runner.os == 'Linux' && steps.cache.outputs.cache-hit != 'true'
+      if: inputs.target == 'auto' && runner.os == 'Linux' && steps.cache.outputs.cache-hit != 'true'
       with:
         version: 4.0.17
         actions-cache-folder: emsdk-cache
     - name: Build Emscripten
-      if: runner.os == 'Linux' && steps.cache.outputs.cache-hit != 'true'
+      if: inputs.target == 'auto' && runner.os == 'Linux' && steps.cache.outputs.cache-hit != 'true'
       working-directory: ${{ inputs.soluna_path }}
       shell: bash
       run: |
@@ -149,14 +155,50 @@ runs:
           echo "Unpatched WebGPU setBindGroup glue remains in $SOLUNA_JS_PATH" >&2
           exit 1
         fi
+    - name: Install Android toolchain
+      if: inputs.target == 'android'
+      shell: bash
+      run: |
+        if [ "$RUNNER_OS-$RUNNER_ARCH" != "Linux-X64" ]; then
+          echo "Android builds require a Linux x64 runner" >&2
+          exit 1
+        fi
+        sdkmanager --install "ndk;28.2.13676358" "platforms;android-35" "build-tools;35.0.0"
+    - name: Build Android APK
+      if: inputs.target == 'android'
+      shell: bash
+      working-directory: ${{ inputs.soluna_path }}
+      env:
+        SOLUNA_DEBUG: ${{ inputs.debug }}
+      run: |
+        mode=release
+        if [ "$SOLUNA_DEBUG" = "true" ]; then
+          mode=debug
+        fi
+        "${{ steps.luamake.outputs.path }}" -mode "$mode" apk
     - name: Set Output Build Path
       id: set-output
+      env:
+        SOLUNA_TARGET: ${{ inputs.target }}
+        SOLUNA_DEBUG: ${{ inputs.debug }}
       run: |
         soluna_root=$(cd "${{ inputs.soluna_path }}" && pwd -P)
         if [ "${{ runner.os }}" == "Windows" ]; then
           soluna_root_output=$(cd "${{ inputs.soluna_path }}" && pwd -W | sed 's#\\#/#g')
         else
           soluna_root_output="$soluna_root"
+        fi
+        if [ "$SOLUNA_TARGET" = "android" ]; then
+          mode=release
+          if [ "$SOLUNA_DEBUG" = "true" ]; then
+            mode=debug
+          fi
+          apk="soluna-android.apk"
+          path="$soluna_root_output/build/android/$mode/$apk"
+          test -f "$path"
+          echo "SOLUNA_PATH=$path" >> "$GITHUB_OUTPUT"
+          echo "SOLUNA_BINARY=$apk" >> "$GITHUB_OUTPUT"
+          exit 0
         fi
         bin_dir="$soluna_root/bin"
         bin_dir_output="$soluna_root_output/bin"
