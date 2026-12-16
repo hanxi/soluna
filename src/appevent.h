@@ -13,6 +13,7 @@ static const char SOLUNA_EVENT_TOUCH[] = "touch";
 static const char SOLUNA_EVENT_WINDOW_RESIZE[] = "window_resize";
 static const char SOLUNA_EVENT_WINDOW[] = "window";
 static const char SOLUNA_EVENT_CHAR[] = "char";
+static const char SOLUNA_EVENT_IME_TEXT[] = "ime_text";
 static const char SOLUNA_EVENT_KEY[] = "key";
 static const char SOLUNA_EVENT_CLIPBOARD_PASTED[] = "clipboard_pasted";
 static const char SOLUNA_EVENT_MESSAGE[] = "message";

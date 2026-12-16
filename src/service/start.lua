@@ -7,6 +7,7 @@ local util = require "soluna.util"
 local render = require "soluna.render"
 local table = table
 local debug = debug
+local utf8 = utf8
 
 global error, tostring, assert, load, type, ipairs, pairs, xpcall, print, pcall
 
@@ -43,6 +44,15 @@ function app.frame()
 end
 
 S.event = skip
+
+function app.ime_text(value)
+	local char = app_event.char
+	if char then
+		for _, code in utf8.codes(value) do
+			char(code, 0)
+		end
+	end
+end
 
 -- external message from soluna host
 function S.external(p)

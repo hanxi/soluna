@@ -21,9 +21,14 @@
 
 #define SOKOL_WGPU
 
+#elif defined(__ANDROID__)
+
+#define SOKOL_GLES3
+
 #elif defined(__linux__)
 
 #define SOKOL_GLCORE
+#define SOLUNA_DESKTOP_LINUX
 
 #else
 
@@ -53,7 +58,9 @@
 #if defined(_MSC_VER) || defined(__MINGW32__) || defined(__MINGW64__)
 #include "platform/windows/soluna_windows_ime.h"
 #endif
-#if defined(__linux__)
+#if defined(__ANDROID__)
+#include "platform/android/soluna_android.h"
+#elif defined(SOLUNA_DESKTOP_LINUX)
 #include "platform/linux/soluna_linux_ime.h"
 #endif
 #if defined(__EMSCRIPTEN__)
@@ -76,7 +83,11 @@ static void app_event(const sapp_event* ev);
 
 #define PLATFORM "wasm"
 
-#elif defined(__linux__)
+#elif defined(__ANDROID__)
+
+#define PLATFORM "android"
+
+#elif defined(SOLUNA_DESKTOP_LINUX)
 
 #define PLATFORM "linux"
 
@@ -173,7 +184,8 @@ lmessage_send(lua_State *L) {
 		what = (const char *)lua_touserdata(L, 3);
 	}
 	struct soluna_message * msg = NULL;
-	if (what == SOLUNA_EVENT_CLIPBOARD_PASTED && lua_type(L, 4) == LUA_TSTRING && lua_isnoneornil(L, 5)) {
+	if ((what == SOLUNA_EVENT_CLIPBOARD_PASTED || what == SOLUNA_EVENT_IME_TEXT) &&
+		lua_type(L, 4) == LUA_TSTRING && lua_isnoneornil(L, 5)) {
 		size_t len = 0;
 		const char *str = lua_tolstring(L, 4, &len);
 		msg = message_create_string(what, str, len);
@@ -198,7 +210,7 @@ lmessage_unpack(lua_State *L) {
 	luaL_checktype(L, 1, LUA_TLIGHTUSERDATA);
 	struct soluna_message *m = (struct soluna_message *)lua_touserdata(L,1);
 	lua_pushstring(L, m->type);
-	if (m->type == SOLUNA_EVENT_CLIPBOARD_PASTED) {
+	if (m->type == SOLUNA_EVENT_CLIPBOARD_PASTED || m->type == SOLUNA_EVENT_IME_TEXT) {
 		struct soluna_string_message *sm = (struct soluna_string_message *)m;
 		lua_pushlstring(L, sm->data, sm->size);
 		lua_pushnil(L);
@@ -236,6 +248,12 @@ soluna_runtime_quit(void) {
 
 static int
 levent_unpack(lua_State *L) {
+	// Android queues a complete IME commit as one string event.
+	if (lua_type(L, 1) == LUA_TSTRING) {
+		lua_pushlightuserdata(L, (void *)SOLUNA_EVENT_IME_TEXT);
+		lua_pushvalue(L, 1);
+		return 2;
+	}
 	luaL_checktype(L, 1, LUA_TLIGHTUSERDATA);
 	struct event_message em;
 	app_event_unpack(&em, lua_touserdata(L, 1));
@@ -255,7 +273,11 @@ lset_window_title(lua_State *L) {
 	if (CTX == NULL || lua_type(L, 1) != LUA_TSTRING)
 		return 0;
 	const char * text = lua_tostring(L, 1);
+#if defined(__ANDROID__)
+	soluna_android_set_title(text);
+#else
 	sapp_set_window_title(text);
+#endif
 	return 0;
 }
 
@@ -286,12 +308,30 @@ static int
 lset_mouse_cursor(lua_State *L) {
 	if (CTX == NULL)
 		return 0;
-	sapp_set_mouse_cursor(check_mouse_cursor(L, 1));
+	sapp_mouse_cursor cursor = check_mouse_cursor(L, 1);
+#if defined(__ANDROID__)
+	soluna_android_set_mouse_cursor(cursor);
+#else
+	sapp_set_mouse_cursor(cursor);
+#endif
 	return 0;
 }
 
 static int
 lset_clipboard_text(lua_State *L) {
+#if defined(__ANDROID__)
+	size_t size;
+	const char *text = luaL_checklstring(L, 1, &size);
+	sapp_desc desc = sapp_query_desc();
+	if (desc.enable_clipboard) {
+		if (size >= (size_t)desc.clipboard_size || memchr(text, '\0', size)) {
+			return luaL_error(L, "Clipboard text must fit in %d bytes including its terminator and contain no NUL", desc.clipboard_size);
+		}
+		if (!soluna_android_set_clipboard(text, size)) {
+			return luaL_error(L, "Could not set the Android clipboard");
+		}
+	}
+#else
 	const char *text = luaL_checkstring(L, 1);
 #if defined(__EMSCRIPTEN_PTHREADS__)
 	if (!emscripten_is_main_browser_thread()) {
@@ -300,6 +340,7 @@ lset_clipboard_text(lua_State *L) {
 	}
 #endif
 	sapp_set_clipboard_string(text);
+#endif
 	return 0;
 }
 
@@ -421,12 +462,11 @@ icon_copy_image(lua_State *L, int index, sapp_image_desc *dst, struct icon_pixel
 
 static float
 get_field_float(lua_State *L, int index, const char *field) {
-	lua_getfield(L, index, field);
 	if (lua_getfield(L, index, field) != LUA_TNUMBER) {
-      return luaL_error(L, "Invalid .%s type (%s is not a number)",
-        field, lua_typename(L, lua_type(L, -1)));
+		return luaL_error(L, "Invalid .%s type (%s is not a number)",
+			field, lua_typename(L, lua_type(L, -1)));
 	}
- 	float value = (float)lua_tonumber(L, -1);
+	float value = (float)lua_tonumber(L, -1);
 	lua_pop(L, 1);
 	return value;
 }
@@ -466,7 +506,12 @@ lset_icon(lua_State *L) {
 	}
 
 	if (count > 0) {
+#if defined(__ANDROID__)
+		int index = _sapp_image_bestmatch(desc.images, count, 192, 192);
+		soluna_android_set_icon(&desc.images[index]);
+#else
 		sapp_set_icon(&desc);
+#endif
 	}
 
 	icon_free_pixels(payloads, count);
@@ -475,15 +520,19 @@ lset_icon(lua_State *L) {
 
 static int
 lset_ime_rect(lua_State *L) {
-#if defined(__APPLE__) || defined(_MSC_VER) || defined(__MINGW32__) || defined(__MINGW64__) || defined(__linux__) || defined(__EMSCRIPTEN__)
 	if (lua_isnoneornil(L, 1)) {
+#if defined(__ANDROID__)
+		if (g_soluna_ime_rect.valid) {
+			soluna_android_set_ime_rect(false, false, 0, 0, 0, 0, 0);
+		}
+#endif
 		g_soluna_ime_rect.text_color = 0;
 		g_soluna_ime_rect.valid = false;
 #if defined(_MSC_VER) || defined(__MINGW32__) || defined(__MINGW64__)
 		soluna_win32_apply_ime_rect();
 #elif defined(__APPLE__)
 		soluna_macos_hide_ime_label();
-#elif defined(__linux__)
+#elif defined(SOLUNA_DESKTOP_LINUX)
 		soluna_linux_on_rect_cleared();
 #elif defined(__EMSCRIPTEN__)
 		soluna_wasm_hide();
@@ -491,6 +540,9 @@ lset_ime_rect(lua_State *L) {
 		return 0;
 	}
 	luaL_checktype(L, 1, LUA_TTABLE);
+#if defined(__ANDROID__)
+	struct soluna_ime_rect_state previous = g_soluna_ime_rect;
+#endif
 	g_soluna_ime_rect.x = get_field_float(L, 1, "x");
 	g_soluna_ime_rect.y = get_field_float(L, 1, "y");
 	g_soluna_ime_rect.w = get_field_float(L, 1, "width");
@@ -511,11 +563,17 @@ lset_ime_rect(lua_State *L) {
 	soluna_win32_apply_ime_rect();
 #elif defined(__APPLE__)
 	soluna_macos_apply_ime_rect();
-#elif defined(__linux__)
+#elif defined(SOLUNA_DESKTOP_LINUX)
 	soluna_linux_update_spot();
 #elif defined(__EMSCRIPTEN__)
 	soluna_wasm_apply_rect();
-#endif
+#elif defined(__ANDROID__)
+	struct soluna_ime_rect_state *rect = &g_soluna_ime_rect;
+	bool focus = lua_toboolean(L, 2);
+	if (focus || !previous.valid || previous.x != rect->x || previous.y != rect->y ||
+		previous.w != rect->w || previous.h != rect->h || previous.text_color != rect->text_color) {
+		soluna_android_set_ime_rect(true, focus, rect->x, rect->y, rect->w, rect->h, rect->text_color);
+	}
 #endif
 	return 0;
 }
@@ -534,6 +592,9 @@ lset_ime_font(lua_State *L) {
 #endif
 #if defined(__EMSCRIPTEN__)
 		soluna_wasm_set_font(NULL, 0.0f);
+#endif
+#if defined(__ANDROID__)
+		soluna_android_set_ime_font(NULL, 0.0f);
 #endif
 		return 0;
 	}
@@ -559,6 +620,9 @@ lset_ime_font(lua_State *L) {
 #endif
 #if defined(__EMSCRIPTEN__)
 	soluna_wasm_set_font(name, size);
+#endif
+#if defined(__ANDROID__)
+	soluna_android_set_ime_font(name, size);
 #endif
 	return 0;
 }
@@ -814,7 +878,7 @@ app_init() {
 #if defined(__APPLE__)
 	soluna_macos_install_ime();
 #endif
-#if defined(__linux__)
+#if defined(SOLUNA_DESKTOP_LINUX)
 	soluna_linux_ensure_im();
 #endif
 #if defined(_MSC_VER) || defined(__MINGW32__) || defined(__MINGW64__)
@@ -861,8 +925,22 @@ invoke_callback(lua_State *L, int index, int nargs) {
 	}
 }
 
+#if defined(__ANDROID__)
+static void
+app_ime_text(const char *text, size_t size) {
+	lua_State *L = get_L(CTX);
+	if (L) {
+		lua_pushlstring(L, text, size);
+		invoke_callback(L, EVENT_CALLBACK, 1);
+	}
+}
+#endif
+
 static void
 app_frame() {
+#if defined(__ANDROID__)
+	soluna_android_poll_input(app_event, app_ime_text);
+#endif
 	CTX->in_frame = 1;
 	lua_State *L = get_L(CTX);
 	if (L) {
@@ -876,6 +954,9 @@ static void
 app_cleanup() {
 	if (CTX == NULL)
 		return;
+#if defined(__ANDROID__)
+	soluna_android_stop_input();
+#endif
 	lua_State *L = CTX->quitL;
 	if (L == NULL) {
 		L = CTX->L;
@@ -886,7 +967,7 @@ app_cleanup() {
 		lua_close(L);
 		CTX->quitL = NULL;
 	}
-#if defined(__linux__)
+#if defined(SOLUNA_DESKTOP_LINUX)
 	soluna_linux_shutdown_ime();
 #endif
 #if defined(__EMSCRIPTEN__)
@@ -897,6 +978,18 @@ app_cleanup() {
 
 static void
 app_event(const sapp_event* ev) {
+#if defined(__ANDROID__)
+	if (ev->type == SAPP_EVENTTYPE_ANDROID_BACK) {
+		sapp_consume_event();
+		sapp_event key = *ev;
+		key.key_code = SAPP_KEYCODE_ESCAPE;
+		key.type = SAPP_EVENTTYPE_KEY_DOWN;
+		app_event(&key);
+		key.type = SAPP_EVENTTYPE_KEY_UP;
+		app_event(&key);
+		return;
+	}
+#endif
 #if defined(__APPLE__)
 	if (soluna_macos_is_composition_active() &&
 		(ev->type == SAPP_EVENTTYPE_KEY_DOWN ||
@@ -909,7 +1002,7 @@ app_event(const sapp_event* ev) {
 		return;
 	}
 #endif
-#if defined(__linux__)
+#if defined(SOLUNA_DESKTOP_LINUX)
 	if (soluna_linux_should_skip_event(ev)) {
 		return;
 	}
@@ -924,7 +1017,7 @@ app_event(const sapp_event* ev) {
 		soluna_win32_apply_ime_rect();
 	}
 #endif
-#if defined(__linux__)
+#if defined(SOLUNA_DESKTOP_LINUX)
 	soluna_linux_handle_event(ev);
 #endif
 #if defined(__EMSCRIPTEN__)
@@ -936,6 +1029,13 @@ app_event(const sapp_event* ev) {
 		invoke_callback(L, EVENT_CALLBACK, 1);
 	}
 }
+
+#if defined(__ANDROID__)
+static bool
+android_input(const void *event) {
+	return soluna_android_input(event, app_event);
+}
+#endif
 
 static int
 init_settings(lua_State *L, sapp_desc *desc) {
@@ -959,6 +1059,15 @@ init_settings(lua_State *L, sapp_desc *desc) {
 
 sapp_desc
 sokol_main(int argc, char* argv[]) {
+#if defined(__ANDROID__)
+	// NativeActivity does not pass command-line arguments.
+	char *android_argv[] = { "soluna", NULL, NULL, NULL };
+	if (!soluna_android_args(android_argv + 1)) {
+		abort();
+	}
+	argc = 3;
+	argv = android_argv;
+#endif
 	// init sargs
 	sargs_desc arg_desc;
 	memset(&arg_desc, 0, sizeof(arg_desc));
@@ -974,6 +1083,12 @@ sokol_main(int argc, char* argv[]) {
 	d.frame_cb = app_frame;
 	d.cleanup_cb = app_cleanup;
 	d.event_cb = app_event;
+#if defined(__ANDROID__)
+	d.android.native_event_cb = android_input;
+	d.clipboard_size = 64 * 1024;
+	g_soluna_ime_rect.valid = false;
+	soluna_android_start_input();
+#endif
 	d.logger.func = log_func;
 	d.win32.console_utf8 = 1;
 	d.win32.console_attach = 1;
@@ -1011,5 +1126,9 @@ sokol_main(int argc, char* argv[]) {
 	
 	CTX = &app;
 
+#if defined(__ANDROID__)
+	free(android_argv[1]);
+	free(android_argv[2]);
+#endif
 	return d;
 }

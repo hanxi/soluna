@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <assert.h>
 #include <ctype.h>
+#include <limits.h>
 
 #include "luabuffer.h"
 #include "stb/stb_image_write.h"
@@ -35,9 +36,11 @@ lsubmit(lua_State *L){
 static int
 limport(lua_State *L) {
 	struct font_manager *F = getF(L);
+	lua_Integer face = luaL_optinteger(L, 2, -1);
+	luaL_argcheck(L, face >= -1 && face <= INT_MAX, 2, "invalid font collection index");
 	size_t sz;
 	void* fontdata = (void *)luaL_getbuffer(L, &sz);
-	font_manager_import(F, fontdata, sz);
+	font_manager_import(F, fontdata, sz, (int)face);
 	return 0;
 }
 

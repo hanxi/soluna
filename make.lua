@@ -36,11 +36,19 @@ end)()
 lm.platform = plat
 lm.basedir = lm:path "."
 lm.fs_basedir = fs.path(tostring(lm.basedir))
-lm.bindir = ("bin/%s/%s"):format(plat, lm.mode)
 lm.osbindir = ("bin/%s/%s"):format(osplat, lm.mode)
+if lm.os == "android" then
+	lm.bindir = lm.builddir .. "/bin"
+elseif lm.bindir == "$builddir/bin" then
+	lm.bindir = ("bin/%s/%s"):format(plat, lm.mode)
+end
 
 lm:conf {
 	cxx = "c++20",
+	android = {
+		sys = "android29",
+		flags = { "-fPIC" },
+	},
 	clang = {
 		c = "c11",
 	},
@@ -134,25 +142,36 @@ end
 lm:import "clibs/soluna/make.lua"
 lm:import "clibs/sample/make.lua"
 
-lm:exe "soluna" {
-	deps = deps,
-	emcc = {
-		ldflags = {
-			"--js-library=src/platform/wasm/soluna_ime.js",
-			"--js-library=src/platform/wasm/soluna_openurl.js",
-			"-s MODULARIZE=1",
-			"-s EXPORT_ES6=1",
-			"-s EXPORT_NAME=createApp",
-			[=[-s EXPORTED_FUNCTIONS=[\"_main\"]]=],
-			[=[-s EXPORTED_RUNTIME_METHODS=[\"FS\",\"FS_createPath\",\"FS_createDataFile\",\"IDBFS\"]]=],
-			[=[-s "PTHREAD_POOL_SIZE=Math.max(2,navigator.hardwareConcurrency)"]=],
-			"-s PTHREAD_POOL_SIZE_STRICT=2",
-			"-s MAIN_MODULE=2",
-			"-Wl,-u,emscripten_builtin_memalign",
-			"-Wl,--export=emscripten_builtin_memalign",
+if lm.os == "android" then
+	-- Match NativeActivity's library name without shadowing require "soluna".
+	lm:dll "libsoluna_android" {
+		deps = deps,
+		links = { "android", "log", "EGL", "GLESv3", "dl", "m", "c++_shared" },
+		ldflags = { "-Wl,--no-undefined,-soname,libsoluna_android.so" },
+	}
+	lm:default "libsoluna_android"
+else
+	lm:exe "soluna" {
+		deps = deps,
+		emcc = {
+			ldflags = {
+				"--js-library=src/platform/wasm/soluna_ime.js",
+				"--js-library=src/platform/wasm/soluna_openurl.js",
+				"-s MODULARIZE=1",
+				"-s EXPORT_ES6=1",
+				"-s EXPORT_NAME=createApp",
+				[=[-s EXPORTED_FUNCTIONS=[\"_main\"]]=],
+				[=[-s EXPORTED_RUNTIME_METHODS=[\"FS\",\"FS_createPath\",\"FS_createDataFile\",\"IDBFS\"]]=],
+				[=[-s "PTHREAD_POOL_SIZE=Math.max(2,navigator.hardwareConcurrency)"]=],
+				"-s PTHREAD_POOL_SIZE_STRICT=2",
+				"-s MAIN_MODULE=2",
+				"-Wl,-u,emscripten_builtin_memalign",
+				"-Wl,--export=emscripten_builtin_memalign",
+			},
 		},
-	},
-}
+	}
+	lm:default "soluna"
+end
 
 lm:import "script/act_targets.lua"
 
@@ -170,5 +189,3 @@ lm:runlua "cc" {
 		"compile_commands.json",
 	},
 }
-
-lm:default "soluna"

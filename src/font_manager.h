@@ -11,7 +11,7 @@ struct font_manager;
 size_t font_manager_sizeof();
 void font_manager_init(struct font_manager *, void *L);
 void* font_manager_shutdown(struct font_manager *);
-void font_manager_import(struct font_manager *F, void* fontdata, size_t sz);
+void font_manager_import(struct font_manager *F, void* fontdata, size_t sz, int face);
 
 int font_manager_addfont_with_family(struct font_manager *F, const char* family);
 void font_manager_fontheight(struct font_manager *F, int fontid, int size, int *ascent, int *descent, int *lineGap);

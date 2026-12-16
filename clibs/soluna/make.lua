@@ -40,7 +40,7 @@ lm:source_set "soluna_src" {
 	},
 	includes = {
 		".",
-		"build",
+		lm.basedir / lm.builddir,
 		"src",
 		"extlua",
 		"3rd",
@@ -48,6 +48,9 @@ lm:source_set "soluna_src" {
 		"3rd/yoga",
 		"3rd/zlib",
 		"3rd/miniaudio",
+	},
+	android = {
+		sources = "src/platform/android/*.c",
 	},
 	clang = {
 		sources = lm.os == "macos" and {

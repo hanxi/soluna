@@ -152,17 +152,23 @@ import_font(lua_State *L) {
 	const char * data = (const char *)lua_touserdata(L, 1);
 	size_t sz = lua_tointeger(L, 2);
 	lua_pushlstring(L, data, sz);
-	lua_call(L, 1, 0);
+	lua_pushvalue(L, 3);
+	lua_call(L, 2, 0);
 	return 0;
 }
 
 
 static inline void
-truetype_import(lua_State *L, void* fontdata, size_t sz) {
+truetype_import(lua_State *L, void* fontdata, size_t sz, int face) {
 	lua_pushcfunction(L, import_font);
 	lua_pushlightuserdata(L, fontdata);
 	lua_pushinteger(L, sz);
-	if (lua_pcall(L, 2, 0, 0) != LUA_OK) {
+	if (face >= 0) {
+		lua_pushinteger(L, face);
+	} else {
+		lua_pushnil(L);
+	}
+	if (lua_pcall(L, 3, 0, 0) != LUA_OK) {
 		printf("TRUETYPE_IMPORT err: %s\n", lua_tostring(L, -1));
 		lua_pop(L, 1);
 	}
