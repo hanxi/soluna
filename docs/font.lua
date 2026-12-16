@@ -8,7 +8,8 @@ local font = {}
 ---导入 TrueType 字体数据
 ---Imports TrueType font data.
 ---@param data string TTF/TTC 字体数据 / TTF/TTC font data
-function font.import(data)
+---@param face? integer TTC 中从 0 开始的字体索引，省略则导入全部 / Zero-based TTC face index. Omit to import all faces.
+function font.import(data, face)
 end
 
 ---按字体族名获取 font id

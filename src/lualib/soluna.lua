@@ -56,7 +56,7 @@ end
 
 function soluna.gamedir(name)
 	if name == nil then
-		settings = settings and soluna.settings()
+		settings = soluna.settings()
 		name = settings.project or error "missing project name in settings"
 	end
 	local lfs = require "soluna.lfs"
@@ -67,6 +67,8 @@ function soluna.gamedir(name)
 		path = ".local/share/"
 	elseif soluna.platform == "wasm" then
 		path = "persistent/games/"
+	elseif soluna.platform == "android" then
+		path = ""
 	else
 		error "TODO: support none windows"
 	end

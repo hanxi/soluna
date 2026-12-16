@@ -211,10 +211,10 @@ local ids = {
 	},
 }
 
-local function import(fontdata)
-	local index = 0
+local function import(fontdata, face)
+	local index = face or 0
 	local cache = {}
-	while true do
+	repeat
 		for _, obj in pairs(ids) do
 			for _, encoding_id in pairs(obj.encoding) do
 				for _, lang_id in pairs(obj.lang) do
@@ -245,7 +245,7 @@ local function import(fontdata)
 			end
 		end
 		index = index + 1
-	end
+	until face ~= nil
 end
 
 local FONT_ID = 0

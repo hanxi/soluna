@@ -5,13 +5,13 @@ local platform = require "bee.platform"
 local fs_basedir = lm.fs_basedir
 
 local function shdc_plat()
-	if lm.os == "windows" then
+	if platform.os == "windows" then
 		return "win32"
 	end
-	if lm.os == "linux" then
+	if platform.os == "linux" then
 		return "linux"
 	end
-	if lm.os == "macos" then
+	if platform.os == "macos" then
 		return platform.Arch == "arm64" and "osx_arm64" or "osx"
 	end
 	return "unknown"
@@ -21,7 +21,7 @@ local paths = {
 	macos = "$PATH/$NAME",
 	linux = "$PATH/$NAME",
 }
-local shdc = assert(paths[lm.os]):gsub("%$(%u+)", {
+local shdc = assert(paths[platform.os]):gsub("%$(%u+)", {
 	PATH = tostring(lm.basedir / "bin/sokol-tools-bin/bin" / shdc_plat()),
 	NAME = "sokol-shdc",
 })
@@ -31,11 +31,11 @@ local function compile_shader(src, name, lang)
 	local target = lm.basedir / lm.builddir / name
 	lm:runlua(dep) {
 		script = lm.basedir / "clibs/soluna/shader2c.lua",
-		inputs = lm.basedir / src,
+		inputs = { lm.basedir / src, shdc },
 		outputs = target,
 		args = {
 			shdc,
-			"$in",
+			lm.basedir / src,
 			"$out",
 			lang,
 		},
@@ -53,6 +53,9 @@ local function shader_lang()
 	end
 	if plat == "emcc" then
 		return "wgsl"
+	end
+	if plat == "android" then
+		return "glsl310es"
 	end
 	if plat == "linux" then
 		return "glsl430"

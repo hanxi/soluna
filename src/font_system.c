@@ -178,6 +178,82 @@ lttfdata(lua_State *L) {
 	return 1;
 }
 
+#elif defined(__ANDROID__)
+
+#include <android/font.h>
+#include <android/font_matcher.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+static void *
+free_data(void *ud, void *ptr, size_t oszie, size_t nsize) {
+	free(ptr);
+	return NULL;
+}
+
+static AFont *
+find_system_font(const char *name, uint32_t codepoint, const char *locales) {
+	uint16_t sample[2];
+	uint32_t length = 1;
+	if (codepoint < 0x10000) {
+		sample[0] = (uint16_t)codepoint;
+	} else {
+		codepoint -= 0x10000;
+		sample[0] = 0xd800 + (codepoint >> 10);
+		sample[1] = 0xdc00 + (codepoint & 0x3ff);
+		length = 2;
+	}
+	AFontMatcher *matcher = AFontMatcher_create();
+	if (!matcher) {
+		return NULL;
+	}
+	if (locales) {
+		AFontMatcher_setLocales(matcher, locales);
+	}
+	AFont *font = AFontMatcher_match(matcher, name, sample, length, NULL);
+	AFontMatcher_destroy(matcher);
+	return font;
+}
+
+static int
+lttfdata(lua_State *L) {
+	const char *name = luaL_checkstring(L, 1);
+	lua_Integer codepoint = luaL_optinteger(L, 2, 'A');
+	luaL_argcheck(L, codepoint >= 0 && codepoint <= 0x10ffff &&
+		(codepoint < 0xd800 || codepoint > 0xdfff), 2, "invalid Unicode codepoint");
+	const char *locales = luaL_optstring(L, 3, NULL);
+	AFont *font = find_system_font(name, (uint32_t)codepoint, locales);
+	if (!font) {
+		return luaL_error(L, "Font not found: %s", name);
+	}
+	FILE *file = fopen(AFont_getFontFilePath(font), "rb");
+	size_t face = AFont_getCollectionIndex(font);
+	AFont_close(font);
+	if (!file) {
+		return luaL_error(L, "Failed to open font file: %s", name);
+	}
+	long size = fseek(file, 0, SEEK_END) == 0 ? ftell(file) : -1;
+	if (size <= 0 || fseek(file, 0, SEEK_SET) != 0) {
+		fclose(file);
+		return luaL_error(L, "Invalid font file: %s", name);
+	}
+	char *buf = malloc((size_t)size + 1);
+	if (!buf) {
+		fclose(file);
+		return luaL_error(L, "Out of memory : sysfont");
+	}
+	size_t n = fread(buf, 1, size, file);
+	fclose(file);
+	if (n != (size_t)size) {
+		free(buf);
+		return luaL_error(L, "Failed to read font file: %s", name);
+	}
+	buf[n] = '\0';
+	lua_pushexternalstring(L, buf, n, free_data, NULL);
+	lua_pushinteger(L, (lua_Integer)face);
+	return 2;
+}
+
 #elif defined(__EMSCRIPTEN__)
 
 static int

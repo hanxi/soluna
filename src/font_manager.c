@@ -535,15 +535,10 @@ font_manager_flush(struct font_manager *F) {
 	return dirty;
 }
 
-static void
-font_manager_import_unsafe(struct font_manager *F, void* fontdata, size_t sz) {
-	truetype_import(F->L, fontdata, sz);
-}
-
 void
-font_manager_import(struct font_manager *F, void* fontdata, size_t sz) {
+font_manager_import(struct font_manager *F, void* fontdata, size_t sz, int face) {
 	lock(F);
-	font_manager_import_unsafe(F, fontdata, sz);
+	truetype_import(F->L, fontdata, sz, face);
 	unlock(F);
 }
 
