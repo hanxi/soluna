@@ -8,9 +8,9 @@ Sokol + Lua = Soluna
 
 [Live Examples / 在线示例](https://cloudwu.github.io/soluna/)
 
-Soluna is a 2D game framework for Lua. It is built on top of [sokol](https://github.com/floooh/sokol), integrates ltask for multithreading, and runs on Windows, Linux, macOS, and modern browsers through WebAssembly.
+Soluna is a 2D game framework for Lua. It is built on top of [sokol](https://github.com/floooh/sokol), integrates ltask for multithreading, and runs on Windows, Linux, macOS, Android, and modern browsers through WebAssembly.
 
-Soluna 是一个 Lua 2D 游戏框架。它基于 [sokol](https://github.com/floooh/sokol)，整合 ltask 作为多线程框架，可运行在 Windows、Linux、macOS 以及通过 WebAssembly 支持的现代浏览器中。
+Soluna 是一个 Lua 2D 游戏框架。它基于 [sokol](https://github.com/floooh/sokol)，整合 ltask 作为多线程框架，可运行在 Windows、Linux、macOS、Android 以及通过 WebAssembly 支持的现代浏览器中。
 
 [![Nightly](/../../actions/workflows/nightly.yml/badge.svg)](/../../actions/workflows/nightly.yml)
 
@@ -44,10 +44,11 @@ bin/luamake-bin/bin/linux/luamake apk
 "$ANDROID_HOME/platform-tools/adb" install -r build/android/release/soluna-android.apk
 ```
 
-[Drag the rotating square](test/android/sample/package/main.lua) on Android 10+ with OpenGL ES 3.1 (`arm64-v8a` or `x86_64`).
-The sample reads its Lua files directly from the APK. It uses a NativeActivity subclass and a local debug key.
-在 Android 10+、OpenGL ES 3.1 的 `arm64-v8a` 或 `x86_64` 设备上，[用手指拖动旋转的方块](test/android/sample/package/main.lua)。
-示例使用 NativeActivity 子类和本地调试签名，直接从 APK 读取 Lua 文件。
+The [sample](test/android/sample/package/main.lua) runs on Android 10+ with OpenGL ES 3.1 (`arm64-v8a` or `x86_64`).
+Try the keyboard, clipboard and URL buttons. If no system font is available, drag the rotating square.
+
+[示例](test/android/sample/package/main.lua)支持 Android 10+、OpenGL ES 3.1 及 `arm64-v8a`、`x86_64`。
+可测试软键盘、剪贴板和打开链接。系统字体不可用时可拖动旋转的方块。
 
 Use `-apkdir "path/to/output"` to choose where to save the APK. Intermediate files stay in the build directory.
 使用 `-apkdir "path/to/output"` 指定 APK 的输出目录。中间文件仍保存在构建目录中。
