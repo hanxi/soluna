@@ -173,6 +173,17 @@ else
 	lm:default "soluna"
 end
 
+if lm.os == "linux" and lm.platform ~= "emcc" then
+	lm:runlua "apk" {
+		script = "script/build_android.lua",
+		args = {
+			"$luamake", lm.mode, lm.apkdir or ("build/android/" .. lm.mode),
+			lm.android_project or "-", lm.android_unsigned or "0",
+		},
+		pool = "console",
+	}
+end
+
 lm:import "script/act_targets.lua"
 
 lm:runlua "cc" {

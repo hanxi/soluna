@@ -8,9 +8,9 @@ Sokol + Lua = Soluna
 
 [Live Examples / 在线示例](https://cloudwu.github.io/soluna/)
 
-Soluna is a 2D game framework for Lua. It is built on top of [sokol](https://github.com/floooh/sokol), integrates ltask for multithreading, and runs on Windows, Linux, macOS, and modern browsers through WebAssembly.
+Soluna is a 2D game framework for Lua. It is built on top of [sokol](https://github.com/floooh/sokol), integrates ltask for multithreading, and runs on Windows, Linux, macOS, Android, and modern browsers through WebAssembly.
 
-Soluna 是一个 Lua 2D 游戏框架。它基于 [sokol](https://github.com/floooh/sokol)，整合 ltask 作为多线程框架，可运行在 Windows、Linux、macOS 以及通过 WebAssembly 支持的现代浏览器中。
+Soluna 是一个 Lua 2D 游戏框架。它基于 [sokol](https://github.com/floooh/sokol)，整合 ltask 作为多线程框架，可运行在 Windows、Linux、macOS、Android 以及通过 WebAssembly 支持的现代浏览器中。
 
 [![Nightly](/../../actions/workflows/nightly.yml/badge.svg)](/../../actions/workflows/nightly.yml)
 
@@ -50,6 +50,40 @@ Soluna 可在 Windows 上通过 `make` 构建，也可在所有支持平台上�
     echo "Soluna WASM binary is at ${{ steps.soluna.outputs.SOLUNA_WASM_PATH }}"
     echo "Soluna js glue is at ${{ steps.soluna.outputs.SOLUNA_JS_PATH }}"
 ```
+
+## Android APK / Android 安装包
+
+Build on Linux x86-64 with `ANDROID_HOME` set, JDK 11+, Ninja, `zip`, and `flock`.
+在 Linux x86-64 上设置 `ANDROID_HOME`，安装 JDK 11+、Ninja、`zip` 和 `flock`。
+
+```sh
+git submodule update --init --recursive
+sdkmanager --install 'ndk;28.2.13676358' 'platforms;android-35' 'build-tools;35.0.0'
+luamake apk
+adb install build/android/release/soluna-android.apk
+```
+
+The sample targets `arm64-v8a` and `x86_64` devices with Android 10+ and OpenGL ES 3.1.
+示例支持 Android 10+、OpenGL ES 3.1 及 `arm64-v8a`、`x86_64`。
+
+The [Android sample](test/android/android_demo.lua) tests solid sprites, URL opening, clipboard paste, and the soft keyboard.
+[Android 示例](test/android/android_demo.lua)可测试纯色精灵绘制、打开 URL、剪贴板和软键盘。
+
+Set `ANDROID_DEBUG_KEYSTORE` to reuse a debug key. Nightly upgrades require uninstalling the previous APK, which clears app data.
+设置 `ANDROID_DEBUG_KEYSTORE` 可复用调试密钥。更新 Nightly 前需卸载旧版，卸载会清除应用数据。
+
+To package a game, run `luamake -android_project /path/to/project apk`. The directory contains
+`AndroidManifest.xml`, `res/`, and `package/`. Put `main.game`, game files, and any native
+extensions under `package/`, with extensions in `lib/<abi>/lib<name>.so`. In the manifest,
+use `org.soluna.SolunaActivity` and set `android.app.lib_name` to `soluna_android`, as in the
+[sample manifest](src/platform/android/AndroidManifest.xml). Pass `-android_unsigned 1` to sign the APK separately.
+
+游戏项目用 `luamake -android_project /path/to/project apk` 打包。项目目录包含 `AndroidManifest.xml`、
+`res/` 和 `package/`。将 `main.game` 和游戏文件放入 `package/`，原生扩展放入其下的
+`lib/<abi>/lib<name>.so`。参考[示例清单](src/platform/android/AndroidManifest.xml)填写 Activity
+和原生库名。自行签名时加 `-android_unsigned 1`。
+
+[Launcher SVG / 启动器图标](src/platform/android/launcher_icon.svg) · [yuchanns, discussion #61](https://github.com/cloudwu/soluna/discussions/61)
 
 ## Local Website Build / 本地构建与运行网站
 
