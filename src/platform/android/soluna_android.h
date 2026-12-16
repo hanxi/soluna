@@ -14,6 +14,8 @@ bool soluna_android_open_url(const char *url);
 void soluna_android_set_title(const char *title);
 void soluna_android_set_icon(const struct sapp_image_desc *image);
 void soluna_android_set_mouse_cursor(int cursor);
+bool soluna_android_gamepad_event(const void *event);
+void soluna_android_gamepad_reset(void);
 bool soluna_android_input(const void *event, void (*emit)(const struct sapp_event *));
 void soluna_android_start_input(void);
 void soluna_android_stop_input(void);

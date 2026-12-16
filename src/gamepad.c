@@ -37,6 +37,8 @@ struct gamepad_state {
 	int16_t rs_y;
 };
 
+#define MAX_GAMEPAD 4
+
 #if defined(_MSC_VER) || defined(__MINGW32__) || defined(__MINGW64__)
 
 #include <windows.h>
@@ -182,7 +184,179 @@ gamepad_getstate(int index, struct gamepad_state *state) {
     return 0;
 }
 
-#elif defined(__linux__) && !defined(__ANDROID__)
+#elif defined(__ANDROID__)
+
+#include <android/input.h>
+#include <jni.h>
+#include <math.h>
+#include <stdbool.h>
+#include "platform/android/soluna_android.h"
+
+struct android_gamepad {
+	int device;
+	bool connected;
+	uint16_t keys;
+	uint16_t hat;
+	uint8_t analog_lt;
+	uint8_t analog_rt;
+	bool digital_lt;
+	bool digital_rt;
+	struct gamepad_state state;
+};
+
+static struct android_gamepad android_gamepads[MAX_GAMEPAD];
+static pthread_mutex_t android_gamepad_mutex = PTHREAD_MUTEX_INITIALIZER;
+
+static struct android_gamepad *
+android_gamepad_find(int device) {
+	for (int i = 0; i < MAX_GAMEPAD; ++i) {
+		if (android_gamepads[i].connected && android_gamepads[i].device == device) {
+			return &android_gamepads[i];
+		}
+	}
+	return NULL;
+}
+
+JNIEXPORT void JNICALL
+Java_org_soluna_SolunaActivity_gamepadConnection(JNIEnv *env, jclass klass, jint device, jboolean connected) {
+	pthread_mutex_lock(&android_gamepad_mutex);
+	struct android_gamepad *pad = android_gamepad_find(device);
+	if (connected && !pad) {
+		for (int i = 0; i < MAX_GAMEPAD; ++i) {
+			if (!android_gamepads[i].connected) {
+				android_gamepads[i].device = device;
+				android_gamepads[i].connected = true;
+				++android_gamepads[i].state.packet;
+				break;
+			}
+		}
+	} else if (!connected && pad) {
+		uint32_t packet = pad->state.packet;
+		memset(pad, 0, sizeof(*pad));
+		pad->state.packet = packet;
+	}
+	pthread_mutex_unlock(&android_gamepad_mutex);
+}
+
+void
+soluna_android_gamepad_reset(void) {
+	pthread_mutex_lock(&android_gamepad_mutex);
+	for (int i = 0; i < MAX_GAMEPAD; ++i) {
+		struct android_gamepad *pad = &android_gamepads[i];
+		*pad = (struct android_gamepad) {
+			.device = pad->device, .connected = pad->connected,
+			.state.packet = pad->state.packet + 1,
+		};
+	}
+	pthread_mutex_unlock(&android_gamepad_mutex);
+}
+
+static const int android_buttons[BUTTON_COUNT] = {
+	AKEYCODE_DPAD_UP, AKEYCODE_DPAD_DOWN, AKEYCODE_DPAD_LEFT, AKEYCODE_DPAD_RIGHT,
+	AKEYCODE_BUTTON_START, AKEYCODE_BUTTON_SELECT, AKEYCODE_BUTTON_THUMBL, AKEYCODE_BUTTON_THUMBR,
+	AKEYCODE_BUTTON_L1, AKEYCODE_BUTTON_R1, 0, 0,
+	AKEYCODE_BUTTON_A, AKEYCODE_BUTTON_B, AKEYCODE_BUTTON_X, AKEYCODE_BUTTON_Y,
+};
+
+static bool
+android_gamepad_key(struct android_gamepad *pad, const AInputEvent *event) {
+	int action = AKeyEvent_getAction(event);
+	if (action != AKEY_EVENT_ACTION_DOWN && action != AKEY_EVENT_ACTION_UP) {
+		return false;
+	}
+	bool pressed = action == AKEY_EVENT_ACTION_DOWN;
+	int key = AKeyEvent_getKeyCode(event);
+	if (key == AKEYCODE_BUTTON_L2) {
+		pad->digital_lt = pressed;
+		return true;
+	}
+	if (key == AKEYCODE_BUTTON_R2) {
+		pad->digital_rt = pressed;
+		return true;
+	}
+	if (key == AKEYCODE_UNKNOWN) {
+		return false;
+	}
+	for (unsigned i = 0; i < BUTTON_COUNT; ++i) {
+		if (android_buttons[i] == key) {
+			uint16_t mask = 1u << i;
+			pad->keys = pressed ? pad->keys | mask : pad->keys & ~mask;
+			return true;
+		}
+	}
+	return false;
+}
+
+static float
+android_axis(const AInputEvent *event, int axis) {
+	return AMotionEvent_getAxisValue(event, axis, 0);
+}
+
+static int16_t
+android_stick(float value) {
+	if (fabsf(value) < 0.12f) {
+		return 0;
+	}
+	return (int16_t)(32767 * fmaxf(-1, fminf(1, value)));
+}
+
+static uint8_t
+android_trigger(float analog, float pedal) {
+	return (uint8_t)(255 * fmaxf(0, fminf(1, fmaxf(analog, pedal))));
+}
+
+bool
+soluna_android_gamepad_event(const void *native_event) {
+	const AInputEvent *event = native_event;
+	int source = AInputEvent_getSource(event);
+	if ((source & AINPUT_SOURCE_GAMEPAD) != AINPUT_SOURCE_GAMEPAD &&
+		(source & AINPUT_SOURCE_JOYSTICK) != AINPUT_SOURCE_JOYSTICK &&
+		(source & AINPUT_SOURCE_DPAD) != AINPUT_SOURCE_DPAD) {
+		return false;
+	}
+	pthread_mutex_lock(&android_gamepad_mutex);
+	struct android_gamepad *pad = android_gamepad_find(AInputEvent_getDeviceId(event));
+	bool handled = false;
+	if (pad) {
+		struct gamepad_state *state = &pad->state;
+		if (AInputEvent_getType(event) == AINPUT_EVENT_TYPE_KEY) {
+			handled = android_gamepad_key(pad, event);
+		} else if (AInputEvent_getType(event) == AINPUT_EVENT_TYPE_MOTION) {
+			float x = android_axis(event, AMOTION_EVENT_AXIS_HAT_X);
+			float y = android_axis(event, AMOTION_EVENT_AXIS_HAT_Y);
+			pad->hat = (y < -0.5f ? 1 : y > 0.5f ? 2 : 0) | (x < -0.5f ? 4 : x > 0.5f ? 8 : 0);
+			state->ls_x = android_stick(android_axis(event, AMOTION_EVENT_AXIS_X));
+			state->ls_y = android_stick(-android_axis(event, AMOTION_EVENT_AXIS_Y));
+			state->rs_x = android_stick(android_axis(event, AMOTION_EVENT_AXIS_Z));
+			state->rs_y = android_stick(-android_axis(event, AMOTION_EVENT_AXIS_RZ));
+			pad->analog_lt = android_trigger(android_axis(event, AMOTION_EVENT_AXIS_LTRIGGER), android_axis(event, AMOTION_EVENT_AXIS_BRAKE));
+			pad->analog_rt = android_trigger(android_axis(event, AMOTION_EVENT_AXIS_RTRIGGER), android_axis(event, AMOTION_EVENT_AXIS_GAS));
+			handled = true;
+		}
+		if (handled) {
+			state->buttons = pad->keys | pad->hat;
+			state->lt = pad->digital_lt ? UINT8_MAX : pad->analog_lt;
+			state->rt = pad->digital_rt ? UINT8_MAX : pad->analog_rt;
+			++state->packet;
+		}
+	}
+	pthread_mutex_unlock(&android_gamepad_mutex);
+	return handled;
+}
+
+static int
+gamepad_getstate(int index, struct gamepad_state *state) {
+	pthread_mutex_lock(&android_gamepad_mutex);
+	const struct android_gamepad *pad = &android_gamepads[index];
+	bool connected = pad->connected;
+	if (connected) {
+		*state = pad->state;
+	}
+	pthread_mutex_unlock(&android_gamepad_mutex);
+	return !connected;
+}
+
+#elif defined(__linux__)
 
 #include <fcntl.h>
 #include <unistd.h>
@@ -246,7 +420,7 @@ gamepad_getstate(int index, struct gamepad_state *state) {
     return 0;
 }
 
-#elif defined(__EMSCRIPTEN__) || defined(__ANDROID__)
+#elif defined(__EMSCRIPTEN__)
 
 static int
 gamepad_getstate(int index, struct gamepad_state *state) {
@@ -261,8 +435,6 @@ gamepad_getstate(int index, struct gamepad_state *state) {
 #error Unsupport gamepad
 
 #endif
-
-#define MAX_GAMEPAD 4
 
 static struct gamepad_global {
 	mutex_t lock[MAX_GAMEPAD];
@@ -308,6 +480,7 @@ lgamepad_update(lua_State *L) {
 			lua_pushinteger(L, tmp.rs_x);
 			lua_setfield(L, 1, "RS_X");
 			lua_pushinteger(L, tmp.rs_y);
+			lua_setfield(L, 1, "RS_Y");
 			uint16_t mask = tmp.buttons;
 			for (i=0;i<BUTTON_COUNT;i++) {
 				lua_pushboolean(L, mask & 1);
@@ -327,6 +500,8 @@ lgamepad_update(lua_State *L) {
 			lua_setfield(L, 1, "LS_Y");
 			lua_pushinteger(L, 0);
 			lua_setfield(L, 1, "RS_X");
+			lua_pushinteger(L, 0);
+			lua_setfield(L, 1, "RS_Y");
 			for (i=0;i<BUTTON_COUNT;i++) {
 				lua_pushboolean(L, 0);
 				lua_setfield(L, 1, gamepad_buttons[i]);

@@ -75,6 +75,7 @@ local function init(arg)
 		error "No command line args"
 	end
 	soluna.gamepad_init()
+	local gamepad = soluna.platform == "android" and ltask.queryservice "gamepad"
 	local settings = ltask.uniqueservice "settings"
 	ltask.call(settings, "init", arg)
 	
@@ -142,6 +143,9 @@ local function init(arg)
 		local batch_id = ltask.call(render_service, "register_batch", ltask.self())
 
 		local function frame(count)
+			if gamepad then
+				ltask.send(gamepad, "update")
+			end
 			batch:reset()
 			batch:pass(1)	-- swapchain (pass 1)
 			frame_cb(count)
