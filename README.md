@@ -22,9 +22,9 @@ Soluna 是一个 Lua 2D 游戏框架。它基于 [sokol](https://github.com/floo
 
 ## Precompiled Binaries / 预编译二进制文件
 
-Precompiled binaries for Windows, Linux, macOS, and WebAssembly are available from [Nightly Releases](/../../releases/tag/nightly).
+Precompiled binaries for Windows, Linux, macOS, Android, and WebAssembly are available from [Nightly Releases](/../../releases/tag/nightly).
 
-Windows、Linux、macOS 和 WebAssembly 的预编译二进制文件可从 [Nightly Releases](/../../releases/tag/nightly) 下载。
+Windows、Linux、macOS、Android 和 WebAssembly 的预编译二进制文件可从 [Nightly Releases](/../../releases/tag/nightly) 下载。
 
 ## Building from Source / 从源码构建
 
@@ -51,6 +51,12 @@ The sample reads its Lua files directly from the APK. It uses a NativeActivity s
 
 Use `-apkdir "path/to/output"` to choose where to save the APK. Intermediate files stay in the build directory.
 使用 `-apkdir "path/to/output"` 指定 APK 的输出目录。中间文件仍保存在构建目录中。
+
+For Ubuntu CI, set `target: android` and read the APK path from `SOLUNA_PATH`.
+Nightly builds use a new debug key each run. Uninstalling the previous APK clears its data.
+
+在 Ubuntu CI 中设置 `target: android`，从 `SOLUNA_PATH` 获取 APK 路径。
+Nightly 每次使用新的调试密钥，更新前需卸载旧版，卸载会清除应用数据。
 
 Copy [test/android/sample](test/android/sample) to start a game and run `luamake -android_project /path/to/project apk`.
 Change the package name in `AndroidManifest.xml`. Keep `org.soluna.SolunaActivity` and `android:extractNativeLibs="true"`.
