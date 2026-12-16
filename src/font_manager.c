@@ -5,6 +5,7 @@
 #include <string.h>
 #include <stdio.h>
 #include <assert.h>
+#include <math.h>
 #include <stdlib.h>
 
 #define STB_TRUETYPE_IMPLEMENTATION
@@ -404,6 +405,95 @@ icon_scale(struct font_glyph *glyph, int size) {
 	glyph->h = glyph->h * size / FONT_MANAGER_GLYPHSIZE;
 }
 
+struct sdf_edge {
+	float x, y, dx, dy, inv_length2;
+};
+
+static unsigned char *
+cff_glyph_sdf(const stbtt_fontinfo *fi, float scale, int codepoint, int *width, int *height) {
+	int glyph = stbtt_FindGlyphIndex(fi, codepoint);
+	int x0, y0, x1, y1;
+	stbtt_GetGlyphBitmapBox(fi, glyph, scale, scale, &x0, &y0, &x1, &y1);
+	if (x0 >= x1 || y0 >= y1) {
+		return NULL;
+	}
+	*width = x1 - x0 + DISTANCE_OFFSET * 2;
+	*height = y1 - y0 + DISTANCE_OFFSET * 2;
+	if (*width > FONT_MANAGER_GLYPHSIZE) *width = FONT_MANAGER_GLYPHSIZE;
+	if (*height > FONT_MANAGER_GLYPHSIZE) *height = FONT_MANAGER_GLYPHSIZE;
+
+	// stbtt_GetGlyphSDF ignores cubic edges. Flatten CFF contours in pixel space first.
+	stbtt_vertex *vertices = NULL;
+	int vertex_count = stbtt_GetGlyphShape(fi, glyph, &vertices);
+	if (vertex_count <= 0) {
+		return NULL;
+	}
+	int *lengths = NULL;
+	int contours = 0;
+	stbtt__point *points = stbtt_FlattenCurves(vertices, vertex_count, 0.125f / scale,
+		&lengths, &contours, fi->userdata);
+	stbtt_FreeShape(fi, vertices);
+	if (!points) {
+		return NULL;
+	}
+	int count = 0;
+	for (int i = 0; i < contours; ++i) {
+		count += lengths[i];
+	}
+	struct sdf_edge *edges = STBTT_malloc((size_t)count * sizeof(*edges), fi->userdata);
+	int edge_count = 0;
+	if (edges) {
+		stbtt__point *p = points;
+		for (int i = 0; i < contours; ++i) {
+			for (int j = 0, prev = lengths[i] - 1; j < lengths[i]; prev = j++) {
+				float dx = (p[j].x - p[prev].x) * scale;
+				float dy = (p[prev].y - p[j].y) * scale;
+				float length2 = dx * dx + dy * dy;
+				if (length2 > 0) {
+					edges[edge_count++] = (struct sdf_edge) {
+						p[prev].x * scale - x0 + DISTANCE_OFFSET,
+						-p[prev].y * scale - y0 + DISTANCE_OFFSET,
+						dx, dy, 1.0f / length2,
+					};
+				}
+			}
+			p += lengths[i];
+		}
+	}
+	STBTT_free(lengths, fi->userdata);
+	STBTT_free(points, fi->userdata);
+	if (!edges) {
+		return NULL;
+	}
+
+	unsigned char *sdf = STBTT_malloc((size_t)*width * *height, fi->userdata);
+	if (sdf) {
+		for (int y = 0; y < *height; ++y) {
+			for (int x = 0; x < *width; ++x) {
+				float distance2 = DISTANCE_OFFSET * DISTANCE_OFFSET;
+				int winding = 0;
+				for (int i = 0; i < edge_count; ++i) {
+					const struct sdf_edge *edge = &edges[i];
+					float px = x + 0.5f - edge->x;
+					float py = y + 0.5f - edge->y;
+					float side = edge->dx * py - edge->dy * px;
+					if (py >= 0 && py < edge->dy && side > 0) ++winding;
+					if (py < 0 && py >= edge->dy && side < 0) --winding;
+					float t = fminf(1, fmaxf(0, (px * edge->dx + py * edge->dy) * edge->inv_length2));
+					px -= t * edge->dx;
+					py -= t * edge->dy;
+					distance2 = fminf(distance2, px * px + py * py);
+				}
+				float distance = sqrtf(distance2);
+				float value = ONEDGE_VALUE + (winding ? distance : -distance) * PIXEL_DIST_SCALE;
+				sdf[y * *width + x] = (unsigned char)fminf(255, fmaxf(0, value));
+			}
+		}
+	}
+	STBTT_free(edges, fi->userdata);
+	return sdf;
+}
+
 static const char *
 font_manager_update(struct font_manager *F, int fontid, int codepoint, struct font_glyph *glyph, uint8_t *buffer, int stride) {
 	if (fontid <= 0)
@@ -467,7 +557,9 @@ font_manager_update(struct font_manager *F, int fontid, int codepoint, struct fo
 	
 	int width, height, xoff, yoff;
 
-	unsigned char *tmp = stbtt_GetCodepointSDF(fi, scale, codepoint, DISTANCE_OFFSET, ONEDGE_VALUE, PIXEL_DIST_SCALE, &width, &height, &xoff, &yoff);
+	unsigned char *tmp = fi->cff.size != 0
+		? cff_glyph_sdf(fi, scale, codepoint, &width, &height)
+		: stbtt_GetCodepointSDF(fi, scale, codepoint, DISTANCE_OFFSET, ONEDGE_VALUE, PIXEL_DIST_SCALE, &width, &height, &xoff, &yoff);
 	if (tmp == NULL) {
 		return NULL;
 	}
