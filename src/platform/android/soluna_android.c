@@ -548,6 +548,9 @@ bool
 soluna_android_input(const void *event, void (*emit)(const sapp_event *), void (*emit_text)(const char *, size_t)) {
 	// Deliver earlier IME commits before this key, mouse or touch event.
 	soluna_android_poll_input(emit, emit_text);
+	if (soluna_android_gamepad_event(event)) {
+		return true;
+	}
 	if (AInputEvent_getType(event) == AINPUT_EVENT_TYPE_KEY) {
 		return key_input(event, emit);
 	}

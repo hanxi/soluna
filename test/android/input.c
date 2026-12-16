@@ -1,13 +1,30 @@
 #include <assert.h>
 #include "platform/android/soluna_android.c"
+#include "gamepad.c"
 
 // Supply the NDK events and window state that normally come from the device.
 struct AInputEvent {
 	int type, action, key;
+	float lt, rt;
 };
 
 int32_t AInputEvent_getType(const AInputEvent *e) { return e->type; }
-int32_t AInputEvent_getSource(const AInputEvent *e) { return AINPUT_SOURCE_KEYBOARD; }
+int32_t
+AInputEvent_getSource(const AInputEvent *e) {
+	if (e->type == AINPUT_EVENT_TYPE_MOTION)
+		return AINPUT_SOURCE_JOYSTICK;
+	return e->key == AKEYCODE_DEL ? AINPUT_SOURCE_KEYBOARD : AINPUT_SOURCE_GAMEPAD;
+}
+
+float
+AMotionEvent_getAxisValue(const AInputEvent *e, int32_t axis, size_t index) {
+	if (axis == AMOTION_EVENT_AXIS_LTRIGGER)
+		return e->lt;
+	if (axis == AMOTION_EVENT_AXIS_GAS)
+		return e->rt;
+	return 0;
+}
+
 int32_t AInputEvent_getDeviceId(const AInputEvent *e) { return 1; }
 int32_t AKeyEvent_getAction(const AInputEvent *e) { return e->action; }
 int32_t AKeyEvent_getKeyCode(const AInputEvent *e) { return e->key; }
@@ -38,6 +55,53 @@ key(const sapp_event *ev) {
 	}
 }
 
+static void
+triggers(void) {
+	AInputEvent left = { AINPUT_EVENT_TYPE_KEY, AKEY_EVENT_ACTION_DOWN, AKEYCODE_BUTTON_L2 };
+	AInputEvent right = { AINPUT_EVENT_TYPE_KEY, AKEY_EVENT_ACTION_DOWN, AKEYCODE_BUTTON_R2 };
+	AInputEvent axes = { .type = AINPUT_EVENT_TYPE_MOTION, .action = AMOTION_EVENT_ACTION_MOVE, .lt = 0.5f, .rt = 0.7f };
+	struct gamepad_state state;
+
+	// Unregistered joystick motion must not fall through to sokol's touch handler.
+	assert(soluna_android_input(&axes, key, text));
+	assert(!soluna_android_gamepad_event(&left));
+	assert(gamepad_getstate(0, &state));
+
+	// Controller reporting keys and axes, in either order.
+	Java_org_soluna_SolunaActivity_gamepadConnection(NULL, NULL, 1, true,
+		AMOTION_EVENT_AXIS_LTRIGGER, AMOTION_EVENT_AXIS_GAS);
+	assert(soluna_android_gamepad_event(&left));
+	assert(soluna_android_gamepad_event(&axes));
+	assert(soluna_android_gamepad_event(&right));
+	assert(!gamepad_getstate(0, &state));
+	assert(state.lt == 127 && state.rt == 178);
+	soluna_android_gamepad_reset();
+	assert(soluna_android_gamepad_event(&axes));
+	assert(!gamepad_getstate(0, &state));
+	assert(state.lt == 127 && state.rt == 178);
+	assert(soluna_android_gamepad_event(&left));
+	axes.lt = axes.rt = 0;
+	assert(soluna_android_gamepad_event(&axes));
+	assert(!gamepad_getstate(0, &state));
+	assert(state.lt == 0 && state.rt == 0);
+
+	// Digital-only triggers must survive a stick motion event.
+	Java_org_soluna_SolunaActivity_gamepadConnection(NULL, NULL, 1, false, -1, -1);
+	assert(gamepad_getstate(0, &state));
+	assert(soluna_android_input(&axes, key, text));
+	Java_org_soluna_SolunaActivity_gamepadConnection(NULL, NULL, 1, true, -1, -1);
+	assert(soluna_android_gamepad_event(&left));
+	assert(soluna_android_gamepad_event(&right));
+	assert(soluna_android_gamepad_event(&axes));
+	assert(!gamepad_getstate(0, &state));
+	assert(state.lt == 255 && state.rt == 255);
+	left.action = right.action = AKEY_EVENT_ACTION_UP;
+	assert(soluna_android_gamepad_event(&left));
+	assert(soluna_android_gamepad_event(&right));
+	assert(!gamepad_getstate(0, &state));
+	assert(state.lt == 0 && state.rt == 0);
+}
+
 int
 main(void) {
 	soluna_android_start_input();
@@ -54,5 +118,6 @@ main(void) {
 	soluna_android_poll_input(key, text);
 	assert(count == 0);
 	soluna_android_stop_input();
+	triggers();
 	return 0;
 }

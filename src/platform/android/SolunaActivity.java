@@ -11,6 +11,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
+import android.hardware.input.InputManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.Editable;
@@ -18,7 +19,9 @@ import android.text.InputType;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.InputDevice;
 import android.view.KeyCharacterMap;
+import android.view.MotionEvent;
 import android.view.PointerIcon;
 import android.view.View;
 import android.view.inputmethod.BaseInputConnection;
@@ -35,6 +38,7 @@ public final class SolunaActivity extends NativeActivity {
 		System.loadLibrary("soluna_android");
 	}
 
+	private static native void gamepadConnection(int deviceId, boolean connected, int ltAxis, int rtAxis);
 	private static native boolean queueText(byte[] text);
 	private static native boolean editKeys(int before, int after);
 	private static native boolean receiveClipboard(byte[] text);
@@ -43,12 +47,48 @@ public final class SolunaActivity extends NativeActivity {
 	private Bitmap taskIcon;
 	// Hardware key translation is called from the native app thread.
 	private int deadKey;
+	private InputManager inputManager;
+	private final InputManager.InputDeviceListener gamepads = new InputManager.InputDeviceListener() {
+		@Override public void onInputDeviceAdded(int id) { updateGamepad(id); }
+		@Override public void onInputDeviceChanged(int id) { updateGamepad(id); }
+		@Override public void onInputDeviceRemoved(int id) { gamepadConnection(id, false, -1, -1); }
+	};
+
+	private static int triggerAxis(InputDevice device, int axis, int alternate) {
+		if (device.getMotionRange(axis) != null) return axis;
+		return device.getMotionRange(alternate) != null ? alternate : -1;
+	}
+
+	private void updateGamepad(int id) {
+		InputDevice device = inputManager.getInputDevice(id);
+		if (device != null && !device.isVirtual() &&
+			(device.supportsSource(InputDevice.SOURCE_GAMEPAD) || device.supportsSource(InputDevice.SOURCE_JOYSTICK))) {
+			gamepadConnection(id, true,
+				triggerAxis(device, MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_BRAKE),
+				triggerAxis(device, MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS));
+		} else {
+			gamepadConnection(id, false, -1, -1);
+		}
+	}
 
 	@Override protected void onCreate(Bundle savedInstanceState) {
 		super.onCreate(savedInstanceState);
 		editor = new Editor();
 		editor.setVisibility(View.GONE);
 		addContentView(editor, new FrameLayout.LayoutParams(1, 1));
+		inputManager = getSystemService(InputManager.class);
+		inputManager.registerInputDeviceListener(gamepads, null);
+		for (int id : inputManager.getInputDeviceIds()) {
+			updateGamepad(id);
+		}
+	}
+
+	@Override protected void onDestroy() {
+		inputManager.unregisterInputDeviceListener(gamepads);
+		for (int id : inputManager.getInputDeviceIds()) {
+			gamepadConnection(id, false, -1, -1);
+		}
+		super.onDestroy();
 	}
 
 	public void openUrl(byte[] url) {

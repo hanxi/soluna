@@ -3,6 +3,7 @@ local file = require "soluna.file"
 local spritemgr = require "soluna.spritemgr"
 local soluna = require "soluna"
 local soluna_app = require "soluna.app"
+local gamepad_device = require "soluna.gamepad.device"
 local util = require "soluna.util"
 local render = require "soluna.render"
 local table = table
@@ -75,6 +76,7 @@ local function init(arg)
 		error "No command line args"
 	end
 	soluna.gamepad_init()
+	local gamepad = gamepad_device.changed and ltask.queryservice "gamepad"
 	local settings = ltask.uniqueservice "settings"
 	ltask.call(settings, "init", arg)
 	
@@ -142,6 +144,9 @@ local function init(arg)
 		local batch_id = ltask.call(render_service, "register_batch", ltask.self())
 
 		local function frame(count)
+			if gamepad and gamepad_device.changed() then
+				ltask.send(gamepad, "update")
+			end
 			batch:reset()
 			batch:pass(1)	-- swapchain (pass 1)
 			frame_cb(count)

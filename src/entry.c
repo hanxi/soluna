@@ -983,6 +983,11 @@ app_cleanup() {
 
 static void
 app_event(const sapp_event* ev) {
+#if defined(__ANDROID__)
+	if (ev->type == SAPP_EVENTTYPE_SUSPENDED) {
+		soluna_android_gamepad_reset();
+	}
+#endif
 #if defined(__APPLE__)
 	if (soluna_macos_is_composition_active() &&
 		(ev->type == SAPP_EVENTTYPE_KEY_DOWN ||

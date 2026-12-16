@@ -7,6 +7,10 @@ local S = {}
 
 local listener = {}
 
+if device.changed then
+	device.init()
+end
+
 function S.register(addr, msg)
 	listener[addr] = msg
 	ltask.send(addr, msg)
