@@ -40,6 +40,7 @@ end
 
 ---设置输入法字体
 ---Sets the IME font face and pixel size.
+---On Android, the preedit font size is in logical pixels.
 ---@overload fun()
 ---@overload fun(font_size: number)
 ---@param font_name? string 字体名；nil 表示平台默认字体 / Font face; nil uses platform default
@@ -49,8 +50,10 @@ end
 
 ---设置输入法候选窗口矩形
 ---Sets the IME candidate window rectangle.
----@param rect? soluna.app.ImeRect nil 会清除矩形 / nil clears the rectangle
-function app.set_ime_rect(rect)
+---On Android, positions preedit text in logical pixels and shows the soft keyboard.
+---@param rect? soluna.app.ImeRect nil 取消定位并关闭安卓软键盘 / nil clears the rectangle and hides the Android keyboard
+---@param focus? boolean 安卓上在用户再次点击输入框时传 true / Pass true on Android when the user taps the field again
+function app.set_ime_rect(rect, focus)
 end
 
 ---写入系统剪贴板文本
