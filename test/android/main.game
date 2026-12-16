@@ -1,0 +1,6 @@
+entry : android_demo.lua
+texture_size : 512
+width : 450
+height : 680
+high_dpi : true
+background : 0x142335
