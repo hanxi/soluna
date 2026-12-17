@@ -122,6 +122,10 @@ message_create(lua_State *L, const char *type, const char *fmt, int index) {
 			luaL_checkinteger(L, index+i);
 			sz += sizeof(int64_t);
 			break;
+		case 'p':
+			luaL_checktype(L, index+i, LUA_TLIGHTUSERDATA);
+			sz += sizeof(struct event_object *);
+			break;
 		case 's':	// string: const char *
 			size_t string_sz;
 			luaL_checklstring(L, index+i, &string_sz);
@@ -154,6 +158,12 @@ message_create(lua_State *L, const char *type, const char *fmt, int index) {
 			memcpy(content, &tmp_int64, sizeof(int64_t));
 			content += sizeof(int64_t);
 			break;
+		case 'p': {
+			struct event_object *obj = lua_touserdata(L, index+i);
+			memcpy(content, &obj, sizeof(obj));
+			content += sizeof(obj);
+			break;
+		}
 		case 's':	// string: const char *, size_t
 			size_t tmp_size;
 			const char * tmp_str = lua_tolstring(L, index+i, &tmp_size);
@@ -208,6 +218,11 @@ lmessage_send(lua_State *L) {
 	struct soluna_message * msg = message_create(L, what, fmt, 5);
 	int fail = send_message(send_message_ud, msg);
 	if (fail) {
+		// Ownership transfers only when the message is queued.
+		for (int i=0;i<SOLUNA_MESSAGE_MAX && fmt[i];i++) {
+			if (fmt[i] == 'p')
+				free(lua_touserdata(L, 5+i));
+		}
 		message_release(msg);
 	}
 	lua_pushboolean(L, !fail);
@@ -223,6 +238,14 @@ lmessage_unpack(lua_State *L) {
 	const char * content = m->content;
 	for (i=0;m->fmt[i] && i<SOLUNA_MESSAGE_MAX;i++) {
 		switch(m->fmt[i]) {
+		case 'p': {
+			struct event_object *obj;
+			memcpy(&obj, content, sizeof(obj));
+			obj->unpack(L, obj->data, obj->size);
+			free(obj);
+			content += sizeof(obj);
+			break;
+		}
 		case 'd':
 			int tmp_int;
 			memcpy(&tmp_int, content, sizeof(int));
@@ -288,6 +311,11 @@ levent_unpack(lua_State *L) {
 	int pindex = 0;
 	for (i=0;em.fmt[i] && i < SOLUNA_MESSAGE_MAX;i++) {
 		switch(em.fmt[i]) {
+		case 'p':
+			if (em.obj == NULL)
+				return luaL_error(L, "Cannot allocate event object");
+			lua_pushlightuserdata(L, em.obj);
+			break;
 		case 'd':
 		case 'i':
 			lua_pushinteger(L, em.p[pindex]);
@@ -686,6 +714,8 @@ linit_desc(lua_State *L) {
 	desc_get_int(L, &d->height, 2, "height");
 	desc_get_boolean(L, &d->enable_clipboard, 2, "enable_clipboard");
 	desc_get_int(L, &d->clipboard_size, 2, "clipboard_size");
+	desc_get_boolean(L, &d->enable_dragndrop, 2, "enable_dragndrop");
+	desc_get_int(L, &d->max_dropped_files, 2, "max_dropped_files");
 	desc_get_string(L, &d->window_title, 2, "window_title");
 
 	return 0;

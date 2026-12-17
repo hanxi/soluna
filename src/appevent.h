@@ -18,9 +18,17 @@ static const char SOLUNA_EVENT_WINDOW[] = "window";
 static const char SOLUNA_EVENT_CHAR[] = "char";
 static const char SOLUNA_EVENT_KEY[] = "key";
 static const char SOLUNA_EVENT_CLIPBOARD_PASTED[] = "clipboard_pasted";
+static const char SOLUNA_EVENT_FILES_DROPPED[] = "files_dropped";
 static const char SOLUNA_EVENT_MESSAGE[] = "message";
 
+struct event_object {
+	void (*unpack)(lua_State *, const char *, size_t);
+	size_t size;
+	char data[];
+};
+
 struct event_message {
+	struct event_object *obj;
 	const char *typestr;
 	const char *fmt;
 	const char *str;
@@ -146,10 +154,44 @@ key_message(struct event_message *em, const sapp_event *ev) {
 	}
 }
 
+static void
+unpack_files(lua_State *L, const char *path, size_t size) {
+	const char *end = path + size;
+	lua_newtable(L);
+	int i = 1;
+	while (path < end) {
+		lua_pushstring(L, path);
+		lua_rawseti(L, -2, i++);
+		path += strlen(path) + 1;
+	}
+}
+
+static struct event_object *
+copy_files(void) {
+	int count = sapp_get_num_dropped_files();
+	size_t size = 0;
+	for (int i=0;i<count;i++)
+		size += strlen(sapp_get_dropped_file_path(i)) + 1;
+	struct event_object *obj = (struct event_object *)malloc(sizeof(*obj) + size);
+	if (obj == NULL)
+		return NULL;
+	obj->unpack = unpack_files;
+	obj->size = size;
+	char *dst = obj->data;
+	for (int i=0;i<count;i++) {
+		const char *path = sapp_get_dropped_file_path(i);
+		size_t n = strlen(path) + 1;
+		memcpy(dst, path, n);
+		dst += n;
+	}
+	return obj;
+}
+
 static inline void
 app_event_unpack(struct event_message *em, const sapp_event* ev) {
 	em->typestr = NULL;
 	em->str = NULL;
+	em->obj = NULL;
 	em->p[0] = 0;
 	em->p[1] = 0;
 	em->p[2] = 0;
@@ -177,6 +219,11 @@ app_event_unpack(struct event_message *em, const sapp_event* ev) {
 	case SAPP_EVENTTYPE_KEY_DOWN:
 	case SAPP_EVENTTYPE_KEY_UP:
 		key_message(em, ev);
+		break;
+	case SAPP_EVENTTYPE_FILES_DROPPED:
+		em->typestr = SOLUNA_EVENT_FILES_DROPPED;
+		em->fmt = "p";
+		em->obj = copy_files();
 		break;
 	case SAPP_EVENTTYPE_CLIPBOARD_PASTED:
 		em->typestr = SOLUNA_EVENT_CLIPBOARD_PASTED;
