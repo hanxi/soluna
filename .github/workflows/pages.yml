@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - master
+      - ci/file-drop
   pull_request:
     branches:
       - master
