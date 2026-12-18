@@ -18,9 +18,15 @@ static const char SOLUNA_EVENT_WINDOW[] = "window";
 static const char SOLUNA_EVENT_CHAR[] = "char";
 static const char SOLUNA_EVENT_KEY[] = "key";
 static const char SOLUNA_EVENT_CLIPBOARD_PASTED[] = "clipboard_pasted";
+static const char SOLUNA_EVENT_FILES_DROPPED[] = "files_dropped";
 static const char SOLUNA_EVENT_MESSAGE[] = "message";
 
+struct event_object {
+	void (*unpack)(lua_State *, void *);
+};
+
 struct event_message {
+	struct event_object *obj;
 	const char *typestr;
 	const char *fmt;
 	const char *str;
@@ -146,10 +152,50 @@ key_message(struct event_message *em, const sapp_event *ev) {
 	}
 }
 
+struct dropped_files {
+	struct event_object base;
+	int count;
+	char *files[];
+};
+
+static void
+unpack_files(lua_State *L, void *ud) {
+	const struct dropped_files *drop = ud;
+	lua_createtable(L, drop->count, 0);
+	for (int i=0;i<drop->count;i++) {
+		lua_pushstring(L, drop->files[i]);
+		lua_rawseti(L, -2, i+1);
+	}
+}
+
+static struct event_object *
+copy_files(void) {
+	int count = sapp_get_num_dropped_files();
+	// Store the path strings after the pointer array in the same allocation.
+	size_t size = sizeof(struct dropped_files) + count * sizeof(char *);
+	for (int i=0;i<count;i++)
+		size += strlen(sapp_get_dropped_file_path(i)) + 1;
+	struct dropped_files *drop = (struct dropped_files *)malloc(size);
+	if (drop == NULL)
+		return NULL;
+	drop->base.unpack = unpack_files;
+	drop->count = count;
+	char *dst = (char *)(drop->files + count);
+	for (int i=0;i<count;i++) {
+		const char *path = sapp_get_dropped_file_path(i);
+		size_t n = strlen(path) + 1;
+		drop->files[i] = dst;
+		memcpy(dst, path, n);
+		dst += n;
+	}
+	return &drop->base;
+}
+
 static inline void
 app_event_unpack(struct event_message *em, const sapp_event* ev) {
 	em->typestr = NULL;
 	em->str = NULL;
+	em->obj = NULL;
 	em->p[0] = 0;
 	em->p[1] = 0;
 	em->p[2] = 0;
@@ -177,6 +223,11 @@ app_event_unpack(struct event_message *em, const sapp_event* ev) {
 	case SAPP_EVENTTYPE_KEY_DOWN:
 	case SAPP_EVENTTYPE_KEY_UP:
 		key_message(em, ev);
+		break;
+	case SAPP_EVENTTYPE_FILES_DROPPED:
+		em->typestr = SOLUNA_EVENT_FILES_DROPPED;
+		em->fmt = "p";
+		em->obj = copy_files();
 		break;
 	case SAPP_EVENTTYPE_CLIPBOARD_PASTED:
 		em->typestr = SOLUNA_EVENT_CLIPBOARD_PASTED;

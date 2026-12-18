@@ -30,6 +30,12 @@ end
 function callback.clipboard_pasted(text)
 end
 
+---启用 `enable_dragndrop` 后，每次拖放回调一次。每次最多接收 `max_dropped_files` 个文件，默认 1。
+---With `enable_dragndrop`, called once per drop with up to `max_dropped_files` (default 1).
+---@param files string[] 按拖放顺序排列的 UTF-8 路径，Web 端为文件名 / UTF-8 paths in drop order, filenames on Web
+function callback.files_dropped(files)
+end
+
 ---鼠标按钮事件
 ---Mouse button event.
 ---@param button integer 0 左键，1 右键，2 中键 / 0 left, 1 right, 2 middle
