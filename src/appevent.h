@@ -18,12 +18,13 @@ static const char SOLUNA_EVENT_WINDOW[] = "window";
 static const char SOLUNA_EVENT_CHAR[] = "char";
 static const char SOLUNA_EVENT_KEY[] = "key";
 static const char SOLUNA_EVENT_CLIPBOARD_PASTED[] = "clipboard_pasted";
+static const char SOLUNA_EVENT_FILES_DROPPED[] = "files_dropped";
 static const char SOLUNA_EVENT_MESSAGE[] = "message";
 
 struct event_message {
 	const char *typestr;
 	const char *fmt;
-	const char *str;
+	void (*push_string)(lua_State *);
 	int p[3];
 };
 
@@ -146,10 +147,32 @@ key_message(struct event_message *em, const sapp_event *ev) {
 	}
 }
 
+static void
+push_clipboard(lua_State *L) {
+	const char *text = sapp_get_clipboard_string();
+	lua_pushstring(L, text ? text : "");
+}
+
+static void
+push_dropped_files(lua_State *L) {
+	luaL_Buffer b;
+	luaL_buffinit(L, &b);
+	int count = sapp_get_num_dropped_files();
+	for (int i=0;i<count;i++) {
+		const char *path = sapp_get_dropped_file_path(i);
+		if (strchr(path, '|'))
+			luaL_error(L, "Dropped file path contains '|': %s", path);
+		if (i > 0)
+			luaL_addchar(&b, '|');
+		luaL_addstring(&b, path);
+	}
+	luaL_pushresult(&b);
+}
+
 static inline void
 app_event_unpack(struct event_message *em, const sapp_event* ev) {
 	em->typestr = NULL;
-	em->str = NULL;
+	em->push_string = NULL;
 	em->p[0] = 0;
 	em->p[1] = 0;
 	em->p[2] = 0;
@@ -180,7 +203,12 @@ app_event_unpack(struct event_message *em, const sapp_event* ev) {
 		break;
 	case SAPP_EVENTTYPE_CLIPBOARD_PASTED:
 		em->typestr = SOLUNA_EVENT_CLIPBOARD_PASTED;
-		em->str = sapp_get_clipboard_string();
+		em->push_string = push_clipboard;
+		em->fmt = "s";
+		break;
+	case SAPP_EVENTTYPE_FILES_DROPPED:
+		em->typestr = SOLUNA_EVENT_FILES_DROPPED;
+		em->push_string = push_dropped_files;
 		em->fmt = "s";
 		break;
 	default:
