@@ -22,9 +22,7 @@ static const char SOLUNA_EVENT_FILES_DROPPED[] = "files_dropped";
 static const char SOLUNA_EVENT_MESSAGE[] = "message";
 
 struct event_object {
-	void (*unpack)(lua_State *, const char *, size_t);
-	size_t size;
-	char data[];
+	void (*unpack)(lua_State *, void *);
 };
 
 struct event_message {
@@ -154,37 +152,43 @@ key_message(struct event_message *em, const sapp_event *ev) {
 	}
 }
 
+struct dropped_files {
+	struct event_object base;
+	int count;
+	char *files[];
+};
+
 static void
-unpack_files(lua_State *L, const char *path, size_t size) {
-	const char *end = path + size;
-	lua_newtable(L);
-	int i = 1;
-	while (path < end) {
-		lua_pushstring(L, path);
-		lua_rawseti(L, -2, i++);
-		path += strlen(path) + 1;
+unpack_files(lua_State *L, void *ud) {
+	const struct dropped_files *drop = ud;
+	lua_createtable(L, drop->count, 0);
+	for (int i=0;i<drop->count;i++) {
+		lua_pushstring(L, drop->files[i]);
+		lua_rawseti(L, -2, i+1);
 	}
 }
 
 static struct event_object *
 copy_files(void) {
 	int count = sapp_get_num_dropped_files();
-	size_t size = 0;
+	// Store the path strings after the pointer array in the same allocation.
+	size_t size = sizeof(struct dropped_files) + count * sizeof(char *);
 	for (int i=0;i<count;i++)
 		size += strlen(sapp_get_dropped_file_path(i)) + 1;
-	struct event_object *obj = (struct event_object *)malloc(sizeof(*obj) + size);
-	if (obj == NULL)
+	struct dropped_files *drop = (struct dropped_files *)malloc(size);
+	if (drop == NULL)
 		return NULL;
-	obj->unpack = unpack_files;
-	obj->size = size;
-	char *dst = obj->data;
+	drop->base.unpack = unpack_files;
+	drop->count = count;
+	char *dst = (char *)(drop->files + count);
 	for (int i=0;i<count;i++) {
 		const char *path = sapp_get_dropped_file_path(i);
 		size_t n = strlen(path) + 1;
+		drop->files[i] = dst;
 		memcpy(dst, path, n);
 		dst += n;
 	}
-	return obj;
+	return &drop->base;
 }
 
 static inline void

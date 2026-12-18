@@ -241,7 +241,7 @@ lmessage_unpack(lua_State *L) {
 		case 'p': {
 			struct event_object *obj;
 			memcpy(&obj, content, sizeof(obj));
-			obj->unpack(L, obj->data, obj->size);
+			obj->unpack(L, obj);
 			free(obj);
 			content += sizeof(obj);
 			break;
