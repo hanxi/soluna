@@ -10,8 +10,17 @@ inputs:
     description: 'Whether to build Soluna in debug mode. Defaults to false.'
     required: false
     default: 'false'
+  wechat_game:
+    description: 'Soluna .game path relative to the workflow workspace.'
+    default: ''
+  wechat_assets:
+    description: 'Additional files or directories relative to the game, one per line.'
+    default: ''
+  wechat_appid:
+    description: 'WeChat Mini Game AppID for the generated project.'
+    default: 'touristappid'
   target:
-    description: 'Build target. Use android to produce an APK on a Linux x64 runner.'
+    description: 'Build target. Use android for APK or wechat for a Mini Game project on Linux.'
     required: false
     default: 'auto'
 
@@ -41,7 +50,7 @@ runs:
         SOLUNA_TARGET: ${{ inputs.target }}
       working-directory: ${{ inputs.soluna_path }}
       run: |
-        if [ "$SOLUNA_TARGET" != "auto" ] && [ "$SOLUNA_TARGET" != "android" ]; then
+        if [ "$SOLUNA_TARGET" != "auto" ] && [ "$SOLUNA_TARGET" != "android" ] && [ "$SOLUNA_TARGET" != "wechat" ]; then
           echo "Unknown build target: $SOLUNA_TARGET" >&2
           exit 1
         fi
@@ -55,14 +64,14 @@ runs:
         path: ${{ inputs.soluna_path }}/bin
         key: ${{ runner.os }}-soluna-build-${{ steps.refs.outputs.commit }}-${{ inputs.debug }}
     - name: Checkout all submodules
-      if: steps.cache.outputs.cache-hit != 'true'
+      if: inputs.target != 'wechat' && steps.cache.outputs.cache-hit != 'true'
       working-directory: ${{ inputs.soluna_path }}
       run: |
         git submodule update --init --recursive
       shell: bash
     - name: Resolve LuaMake
       id: luamake
-      if: steps.cache.outputs.cache-hit != 'true'
+      if: inputs.target != 'wechat' && steps.cache.outputs.cache-hit != 'true'
       working-directory: ${{ inputs.soluna_path }}
       shell: bash
       run: |
@@ -134,7 +143,7 @@ runs:
         fi
         "${{ steps.luamake.outputs.path }}" -mode $LUAMAKE_BUILD_TYPE soluna
     - uses: emscripten-core/setup-emsdk@v16
-      if: inputs.target == 'auto' && runner.os == 'Linux' && steps.cache.outputs.cache-hit != 'true'
+      if: inputs.target == 'wechat' || (inputs.target == 'auto' && runner.os == 'Linux' && steps.cache.outputs.cache-hit != 'true')
       with:
         version: 4.0.17
         actions-cache-folder: emsdk-cache
@@ -186,11 +195,36 @@ runs:
         apk="build/android/$mode/soluna-android.apk"
         test -f "$apk"
         echo "apk=$apk" >> "$GITHUB_OUTPUT"
+    - name: Package WeChat Mini Game
+      id: wechat
+      if: inputs.target == 'wechat'
+      working-directory: ${{ inputs.soluna_path }}
+      shell: bash
+      env:
+        GAME: ${{ inputs.wechat_game }}
+        ASSETS: ${{ inputs.wechat_assets }}
+        APPID: ${{ inputs.wechat_appid }}
+      run: |
+        : "${GAME:?set wechat_game}"
+        git submodule update --init 3rd/lua
+        project=$(mktemp -d "$RUNNER_TEMP/soluna-wechat-XXXXXX")
+        files=()
+        while IFS= read -r file; do
+          if [[ -n "$file" ]]; then files+=("$file"); fi
+        done <<< "$ASSETS"
+        python3 wechat/pack.py "$GITHUB_WORKSPACE/$GAME" "$project" "${files[@]}" --appid "$APPID"
+        echo "project=$project" >> "$GITHUB_OUTPUT"
     - name: Set Output Build Path
       id: set-output
       env:
+        WECHAT_PROJECT: ${{ steps.wechat.outputs.project }}
         ANDROID_APK: ${{ steps.android.outputs.apk }}
       run: |
+        if [ -n "$WECHAT_PROJECT" ]; then
+          echo "SOLUNA_PATH=$WECHAT_PROJECT" >> "$GITHUB_OUTPUT"
+          echo "SOLUNA_BINARY=game.js" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
         soluna_root=$(cd "${{ inputs.soluna_path }}" && pwd -P)
         if [ "${{ runner.os }}" == "Windows" ]; then
           soluna_root_output=$(cd "${{ inputs.soluna_path }}" && pwd -W | sed 's#\\#/#g')
