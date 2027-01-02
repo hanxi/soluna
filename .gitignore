@@ -10,3 +10,4 @@ website/packages/*/node_modules
 website/dist
 website/.astro
 website/public/runtime/
+__pycache__/

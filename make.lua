@@ -165,6 +165,25 @@ if lm.platform == "linux" then
 	}
 end
 
+local wasm_link = {}
+if lm.platform == "emcc" then
+	lm:phony "soluna_wasm_inputs" {
+		inputs = { "src/platform/wasm/*.js", "src/platform/wasm/soluna_webgpu.py" },
+	}
+	deps[#deps + 1] = "soluna_wasm_inputs"
+	if lm.wasm_side_module then
+		-- Keep only the symbols the side module needs. extlua loads it at runtime.
+		local path = lm.wasm_side_module
+		local file = fs.path(path)
+		lm:phony "soluna_wasm_side_module" {
+			rootdir = file:parent_path():string(),
+			inputs = { file:filename():string() },
+		}
+		deps[#deps + 1] = "soluna_wasm_side_module"
+		wasm_link = { "-s AUTOLOAD_DYLIBS=0", "'" .. path:gsub("%$", "$$"):gsub("'", "'\\''") .. "'" }
+	end
+end
+
 lm:exe "soluna" {
 	deps = deps,
 	emcc = {
@@ -172,6 +191,8 @@ lm:exe "soluna" {
 			"--js-library=src/platform/wasm/soluna_ime.js",
 			"--js-library=src/platform/wasm/soluna_openurl.js",
 			"--js-library=src/platform/wasm/soluna_font.js",
+			"--js-library=src/platform/wasm/soluna_display.js",
+			"--use-port=src/platform/wasm/soluna_webgpu.py",
 			"-s MODULARIZE=1",
 			"-s EXPORT_ES6=1",
 			"-s EXPORT_NAME=createApp",
@@ -180,6 +201,7 @@ lm:exe "soluna" {
 			[=[-s "PTHREAD_POOL_SIZE=Math.max(2,navigator.hardwareConcurrency)"]=],
 			"-s PTHREAD_POOL_SIZE_STRICT=2",
 			"-s MAIN_MODULE=2",
+			wasm_link,
 			"-Wl,-u,emscripten_builtin_memalign",
 			"-Wl,--export=emscripten_builtin_memalign",
 		},
