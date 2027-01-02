@@ -11,8 +11,7 @@ shift 3
 mkdir -p "$out"
 cp "$here"/{host.js,socket.js} "$out/"
 emcc -O2 -DMAKE_LIB -I"$lua" "$lua/onelua.c" "$host" "$@" \
-    --embed-file "$assets@/" -sMODULARIZE -sEXPORT_NAME=createSoluna \
+    --extern-pre-js "$here/pre.js" --embed-file "$assets@/" -sMODULARIZE -sEXPORT_NAME=createSoluna \
     -sENVIRONMENT=shell -sWASM_BIGINT=0 -sDYNAMIC_EXECUTION=0 -sALLOW_MEMORY_GROWTH \
     -sEXPORTED_RUNTIME_METHODS=ccall,FS -o "$out/soluna.js"
-sed -i '1i var WebAssembly=WXWebAssembly,WebSocket=require("./socket.js");' "$out/soluna.js"
 sed -n '/^\* Copyright (C) 1994-.*Lua.org/,/^\*.*\*\//p' "$lua/lua.h" > "$out/LICENSE.lua"
