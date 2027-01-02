@@ -35,25 +35,6 @@ module.exports=async function start(options) {
       images[key]=surface
     },
     panel() { return true },
-    label(text,x,y,w,h,size,color,align) {
-      ctx.fillStyle="rgba("+[(color>>16)&255,(color>>8)&255,color&255,(color>>>24)/255].join(",")+")"
-      if (size<0) {
-        const r=Math.min(-size,w/2,h/2)
-        ctx.beginPath()
-        ctx.moveTo(x+r,y)
-        ctx.arcTo(x+w,y,x+w,y+h,r)
-        ctx.arcTo(x+w,y+h,x,y+h,r)
-        ctx.arcTo(x,y+h,x,y,r)
-        ctx.arcTo(x,y,x+w,y,r)
-        ctx.closePath()
-        return ctx.fill()
-      }
-      if (size===0) return ctx.fillRect(x,y,w,h)
-      ctx.textBaseline="middle"
-      ctx.font=size+"px sans-serif"
-      ctx.textAlign=align==="C"?"center":align==="R"?"right":"left"
-      ctx.fillText(text,x+(align==="C"?w/2:align==="R"?w:0),y+h/2,w)
-    },
     action(type,name) {
       if (type==="edit") {
         wx.showKeyboard({defaultValue:name,maxLength:32,multiple:false,confirmType:"done"})
@@ -69,7 +50,6 @@ module.exports=async function start(options) {
       sounds[name].play()
     }
   }
-  if (options.configure) options.configure(bridge,ctx)
   const preload=options.images.map(path=>new Promise((resolve,reject)=>{
     const image=images[path]=wx.createImage()
     image.onload=resolve
@@ -88,6 +68,8 @@ module.exports=async function start(options) {
     }
   })
   const [runtime]=await Promise.all([Promise.race([loading,failure]),...preload])
+  bridge.label=runtime.solunaCanvasLabel.bind(null,ctx,"sans-serif")
+  if (options.configure) options.configure(bridge,ctx,runtime)
   if (options.beforeBoot) options.beforeBoot(runtime.FS)
   if (!runtime._boot(width,height)) throw Error("Lua startup failed")
   let hidden=false,active,stopped=false

@@ -17,6 +17,7 @@ Soluna 是一个 Lua 2D 游戏框架。它基于 [sokol](https://github.com/floo
 ## Documentation / 文档
 
 - [WebAssembly host / WebAssembly 宿主](./src/platform/wasm/README.md)
+- [Single-threaded Canvas host / 单线程 Canvas 宿主](./canvas/README.md)
 - [WeChat Mini Game build / 微信小游戏打包](./wechat/README.md)
 - [API Reference / API 参考](./docs)
 - [Examples / 示例](./test)

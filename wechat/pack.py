@@ -47,15 +47,14 @@ def main():
                 shutil.copyfile(file, dest)
         (root / "entry.txt").write_text(entry)
         shutil.copyfile(HERE / "canvas.lua", root / "canvas.lua")
-        subprocess.run(["bash", HERE / "compile.sh", root, out, HERE / "runtime.c"], check=True)
+        subprocess.run(["bash", HERE / "compile.sh", root, out, "canvas", HERE / "texture.c"], check=True)
     options = dict(images=images, sounds=sounds,
                    background="#%06x" % (int(config.get("background", "0xffffff"), 0) & 0xffffff))
     (out / "game.js").write_text('require("./host.js")(' + json.dumps(options) + ').catch(console.error)\n')
     project = json.loads((HERE / "project.config.json").read_text())
     project.update(appid=args.appid, projectname=args.game.stem)
     (out / "project.config.json").write_text(json.dumps(project, indent=2))
-    for name in ["game.json", "LICENSE.canvas"]:
-        shutil.copyfile(HERE / name, out / name)
+    shutil.copyfile(HERE / "game.json", out / "game.json")
     shutil.copyfile(HERE.parent / "LICENSE", out / "LICENSE.soluna")
 
 

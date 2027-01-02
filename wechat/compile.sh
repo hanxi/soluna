@@ -3,15 +3,12 @@
 # (e.g. static Lua extension modules) follow the three positional arguments.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-lua="${ENGINE:-$here/..}/3rd/lua"
 assets=${1:?staged Lua files}
 out=${2:?output project}
-host=${3:?runtime source}
+host=${3:?canvas or custom runtime source}
 shift 3
 mkdir -p "$out"
 cp "$here"/{host.js,socket.js} "$out/"
-emcc -O2 -DMAKE_LIB -I"$lua" "$lua/onelua.c" "$host" "$@" \
-    --extern-pre-js "$here/pre.js" --embed-file "$assets@/" -sMODULARIZE -sEXPORT_NAME=createSoluna \
-    -sENVIRONMENT=shell -sWASM_BIGINT=0 -sDYNAMIC_EXECUTION=0 -sALLOW_MEMORY_GROWTH \
-    -sEXPORTED_RUNTIME_METHODS=ccall,FS -o "$out/soluna.js"
-sed -n '/^\* Copyright (C) 1994-.*Lua.org/,/^\*.*\*\//p' "$lua/lua.h" > "$out/LICENSE.lua"
+bash "$here/../canvas/compile.sh" "$out/soluna.js" "$host" "$@" \
+    --extern-pre-js "$here/pre.js" --embed-file "$assets@/" -sEXPORT_NAME=createSoluna \
+    -sENVIRONMENT=shell -sWASM_BIGINT=0 -sDYNAMIC_EXECUTION=0
