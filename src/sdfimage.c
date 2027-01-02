@@ -81,8 +81,8 @@ struct sdf_context {
 	int v[MAX_SIZE];
 };
 
-static void
-sdf_convert(unsigned char *bytes, int x, int y, double radius, double cutoff) {
+void
+soluna_sdf_convert(unsigned char *bytes, int x, int y, double radius, double cutoff) {
 	int i;
 	assert(x <= MAX_SIZE && y <= MAX_SIZE);
 	int length = x * y;
@@ -165,7 +165,7 @@ image_loadsdf(lua_State *L) {
 	}
 
 	double radius = (double)x * SDF_RADIUS / target_w;
-	sdf_convert(img, x, y, radius, SDF_CUTOFF);
+	soluna_sdf_convert(img, x, y, radius, SDF_CUTOFF);
 	
 	if (x == target_w && y == target_h) {
 		lua_pushexternalstring(L, (const char *)img, x * y, free_image, NULL);

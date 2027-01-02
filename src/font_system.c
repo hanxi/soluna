@@ -178,11 +178,64 @@ lttfdata(lua_State *L) {
 	return 1;
 }
 
+#elif defined(__ANDROID__) && __ANDROID_API__ >= 29
+
+#include <android/font_matcher.h>
+#include <stdio.h>
+
+// A family alone often matches Roboto. Ask Android for a face covering the
+// requested character and locale, including device-specific fallback fonts.
+static int
+lttfdata(lua_State *L) {
+	const char *family = luaL_checkstring(L, 1);
+	lua_Integer cp = luaL_optinteger(L, 2, 'A');
+	const char *locale = luaL_optstring(L, 3, NULL);
+	luaL_argcheck(L, cp >= 0 && cp <= 0x10ffff && (cp < 0xd800 || cp > 0xdfff), 2, "invalid codepoint");
+	uint16_t text[2] = { (uint16_t)cp, 0 };
+	uint32_t len = 1;
+	if (cp > 0xffff) {
+		cp -= 0x10000;
+		text[0] = 0xd800 + (cp >> 10);
+		text[1] = 0xdc00 + (cp & 0x3ff);
+		len = 2;
+	}
+	AFontMatcher *matcher = AFontMatcher_create();
+	if (!matcher)
+		return 0;
+	if (locale)
+		AFontMatcher_setLocales(matcher, locale);
+	AFont *face = AFontMatcher_match(matcher, family, text, len, NULL);
+	AFontMatcher_destroy(matcher);
+	if (!face)
+		return 0;
+
+	const char *path = AFont_getFontFilePath(face);
+	FILE *fp = path ? fopen(path, "rb") : NULL;
+	size_t index = AFont_getCollectionIndex(face);
+	AFont_close(face);
+	if (!fp)
+		return 0;
+	long size = fseek(fp, 0, SEEK_END) == 0 ? ftell(fp) : -1;
+	if (size <= 0 || fseek(fp, 0, SEEK_SET) != 0) {
+		fclose(fp);
+		return 0;
+	}
+	luaL_Buffer buf;
+	char *bytes = luaL_buffinitsize(L, &buf, (size_t)size);
+	size_t n = fread(bytes, 1, (size_t)size, fp);
+	fclose(fp);
+	if (n != (size_t)size)
+		return luaL_error(L, "Failed to read system font");
+	luaL_pushresultsize(&buf, n);
+	lua_pushinteger(L, (lua_Integer)index);
+	return 2;
+}
+
 #elif defined(__EMSCRIPTEN__) || defined(__ANDROID__)
 
 static int
 lttfdata(lua_State *L) {
-	// todo :
+	// The browser provides rendered glyphs, not the user's font files.
 	return 0;
 }
 

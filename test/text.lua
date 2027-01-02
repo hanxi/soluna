@@ -8,6 +8,10 @@ local file = require "soluna.file"
 
 local function font_init()
 	if soluna.platform == "wasm" then
+		local browser_id = font.name "system-ui"
+		if browser_id then
+			return browser_id
+		end
 		local bundled_path = "asset/font/SourceHanSansSC-Regular.ttf"
 		local bundled_data = file.load(bundled_path)
 		if bundled_data then
@@ -20,6 +24,12 @@ local function font_init()
 	end
 
 	local sysfont = require "soluna.font.system"
+	if soluna.platform == "android" then
+		local data, index = sysfont.ttfdata("sans-serif", utf8.codepoint("中"), "zh-CN")
+		if data then
+			return assert(font.import(data, index))
+		end
+	end
 	local candidates = {
 		"WenQuanYi Micro Hei",    -- Linux
 		"Microsoft YaHei",        -- Windows

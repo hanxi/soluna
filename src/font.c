@@ -6,6 +6,7 @@
 
 #include <string.h>
 #include <stdint.h>
+#include <limits.h>
 #include <stdlib.h>
 #include <assert.h>
 #include <ctype.h>
@@ -35,9 +36,18 @@ lsubmit(lua_State *L){
 static int
 limport(lua_State *L) {
 	struct font_manager *F = getF(L);
+	lua_Integer index = -1;
+	if (!lua_isnoneornil(L, 2)) {
+		index = luaL_checkinteger(L, 2);
+		luaL_argcheck(L, index >= 0 && index <= INT_MAX, 2, "invalid face index");
+	}
 	size_t sz;
 	void* fontdata = (void *)luaL_getbuffer(L, &sz);
-	font_manager_import(F, fontdata, sz);
+	int id = font_manager_import(F, fontdata, sz, (int)index);
+	if (id > 0) {
+		lua_pushinteger(L, id);
+		return 1;
+	}
 	return 0;
 }
 

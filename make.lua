@@ -171,6 +171,7 @@ lm:exe "soluna" {
 		ldflags = {
 			"--js-library=src/platform/wasm/soluna_ime.js",
 			"--js-library=src/platform/wasm/soluna_openurl.js",
+			"--js-library=src/platform/wasm/soluna_font.js",
 			"-s MODULARIZE=1",
 			"-s EXPORT_ES6=1",
 			"-s EXPORT_NAME=createApp",

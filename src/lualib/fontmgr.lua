@@ -307,4 +307,15 @@ end
 
 setmetatable(ttf.enum, { __index = enum_name })
 
-debug.getregistry().TRUETYPE_IMPORT = import
+debug.getregistry().TRUETYPE_IMPORT = function(fontdata, index)
+	if not index or index < 0 then
+		return import(fontdata)
+	end
+	-- Platform font matchers can select one exact TTC face. Keep the backing
+	-- bytes alive and skip the full localized family-name scan in that case.
+	local id = FONT_ID + 1
+	ttf.update(id, fontdata, index)
+	FONT_ID = id
+	CACHE[id] = { fontdata = fontdata, index = index }
+	return id
+end

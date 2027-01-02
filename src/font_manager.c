@@ -97,6 +97,19 @@ font_manager_texture(struct font_manager *F, int *sz) {
 #define ONEDGE_VALUE	180
 #define PIXEL_DIST_SCALE (ONEDGE_VALUE/(float)(DISTANCE_OFFSET))
 
+#ifdef __EMSCRIPTEN__
+// A distinct atlas key outside the TrueType id range. The browser supplies
+// masks only on cache misses. Keep the same scale and SDF as imported fonts.
+#define FONT_SYSTEM_UI 127
+#define SYSTEM_ASCENT 42
+_Static_assert(FONT_SYSTEM_UI > MAX_FONT_NUM && FONT_SYSTEM_UI != FONT_ICON, "System font id conflict");
+_Static_assert(FONT_MANAGER_GLYPHSIZE == 64 && ORIGINAL_SIZE == 48 && SYSTEM_ASCENT == 42, "Update soluna_font.js for this tile size");
+extern int soluna_font_available(void);
+extern int soluna_font_advance(int cp);
+extern void soluna_font_mask(int cp, uint8_t *mask);
+extern void soluna_sdf_convert(unsigned char *, int, int, double, double);
+#endif
+
 static const int SAPCE_CODEPOINT[] = {
     ' ', '\t', '\n', '\r',
 };
@@ -276,6 +289,25 @@ font_manager_touch_unsafe(struct font_manager *F, int font, int codepoint, struc
 		return -1;
 	}
 
+#ifdef __EMSCRIPTEN__
+	if (font == FONT_SYSTEM_UI) {
+		*glyph = (struct font_glyph) {
+			.offset_x = -DISTANCE_OFFSET,
+			.offset_y = -DISTANCE_OFFSET - SYSTEM_ASCENT,
+			.advance_x = soluna_font_advance(codepoint),
+			.advance_y = ORIGINAL_SIZE,
+			.w = FONT_MANAGER_GLYPHSIZE,
+			.h = FONT_MANAGER_GLYPHSIZE,
+		};
+		if (is_space_codepoint(codepoint))
+			return 1;
+		if (last_node->version == F->version)
+			return -1;
+		F->dirty = 1;
+		return 0;
+	}
+#endif
+
 	const struct stbtt_fontinfo *fi = get_ttf_unsafe(F, font);
 
 	float scale = stbtt_ScaleForMappingEmToPixels(fi, ORIGINAL_SIZE);
@@ -332,6 +364,14 @@ fscale_font(float v, float scale, int size){
 
 void
 font_manager_fontheight(struct font_manager *F, int fontid, int size, int *ascent, int *descent, int *lineGap) {
+#ifdef __EMSCRIPTEN__
+	if (fontid == FONT_SYSTEM_UI) {
+		*ascent = (size * SYSTEM_ASCENT + ORIGINAL_SIZE / 2) / ORIGINAL_SIZE;
+		*descent = *ascent - size;
+		*lineGap = 0;
+		return;
+	}
+#endif
 	if (fontid <= 0) {
 		*ascent = 0;
 		*descent = 0;
@@ -351,6 +391,10 @@ font_manager_fontheight(struct font_manager *F, int fontid, int size, int *ascen
 
 int 
 font_manager_underline(struct font_manager *F, int fontid, int size, float *position, float *thickness){
+#ifdef __EMSCRIPTEN__
+	if (fontid == FONT_SYSTEM_UI)
+		return -1;
+#endif
 	const struct stbtt_fontinfo *fi = get_ttf(F, fontid);
 	float scale = stbtt_ScaleForMappingEmToPixels(fi, ORIGINAL_SIZE);
 	stbtt_uint32 post = stbtt__find_table(fi->data, fi->fontstart, "post");
@@ -460,6 +504,21 @@ font_manager_update(struct font_manager *F, int fontid, int codepoint, struct fo
 		return NULL;
 	}
 
+#ifdef __EMSCRIPTEN__
+	if (fontid == FONT_SYSTEM_UI) {
+		unlock(F);
+		uint8_t mask[FONT_MANAGER_GLYPHSIZE * FONT_MANAGER_GLYPHSIZE];
+		soluna_font_mask(codepoint, mask);
+		soluna_sdf_convert(mask, FONT_MANAGER_GLYPHSIZE, FONT_MANAGER_GLYPHSIZE,
+			255.0 / PIXEL_DIST_SCALE, 1.0 - ONEDGE_VALUE / 255.0);
+		buffer += stride * glyph->v + glyph->u;
+		for (int i = 0; i < FONT_MANAGER_GLYPHSIZE; ++i) {
+			memcpy(buffer + i * stride, mask + i * FONT_MANAGER_GLYPHSIZE, FONT_MANAGER_GLYPHSIZE);
+		}
+		return NULL;
+	}
+#endif
+
 	const struct stbtt_fontinfo *fi = get_ttf_unsafe(F, fontid);
 	float scale = stbtt_ScaleForMappingEmToPixels(fi, ORIGINAL_SIZE);
 
@@ -510,6 +569,10 @@ font_manager_update(struct font_manager *F, int fontid, int codepoint, struct fo
 
 const char *
 font_manager_glyph(struct font_manager *F, int fontid, int codepoint, int size, struct font_glyph *g, struct font_glyph *og) {
+#ifdef __EMSCRIPTEN__
+	if (fontid == FONT_SYSTEM_UI && (codepoint < 0 || codepoint > 0x10ffff || (codepoint >= 0xd800 && codepoint <= 0xdfff)))
+		codepoint = 0xfffd;
+#endif
 	int updated = font_manager_touch(F, fontid, codepoint, g);
 	*og = *g;
 	if (fontid != FONT_ICON && is_space_codepoint(codepoint)){
@@ -541,16 +604,12 @@ font_manager_flush(struct font_manager *F) {
 	return dirty;
 }
 
-static void
-font_manager_import_unsafe(struct font_manager *F, void* fontdata, size_t sz) {
-	truetype_import(F->L, fontdata, sz);
-}
-
-void
-font_manager_import(struct font_manager *F, void* fontdata, size_t sz) {
+int
+font_manager_import(struct font_manager *F, void* fontdata, size_t sz, int index) {
 	lock(F);
-	font_manager_import_unsafe(F, fontdata, sz);
+	int id = truetype_import(F->L, fontdata, sz, index);
 	unlock(F);
+	return id;
 }
 
 static int
@@ -560,6 +619,10 @@ font_manager_addfont_with_family_unsafe(struct font_manager *F, const char* fami
 
 int
 font_manager_addfont_with_family(struct font_manager *F, const char* family) {
+#ifdef __EMSCRIPTEN__
+	if (strcmp(family, "system-ui") == 0 && soluna_font_available())
+		return FONT_SYSTEM_UI;
+#endif
 	lock(F);
 	int r = font_manager_addfont_with_family_unsafe(F, family);
 	unlock(F);
